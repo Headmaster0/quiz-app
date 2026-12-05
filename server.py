@@ -189,7 +189,8 @@ def admin_resultats():
     recherche = (request.args.get("q") or "").strip()[:MAX_NOM]
     module = (request.args.get("module") or "").strip()[:MAX_NIVEAU]
     try:
-        jours = int(request.args.get("jours") or 0)
+        # Borne a 10 ans : evite une erreur 500 si on envoie un nombre enorme
+        jours = max(0, min(int(request.args.get("jours") or 0), 3650))
     except ValueError:
         jours = 0
     try:

@@ -1,0 +1,11 @@
+# Fichiers a NE PAS publier sur le site Vercel (code serveur, config, caches)
+server.py
+server.js
+requirements.txt
+.env
+.env.example
+__pycache__
+*.pyc
+README.md
+test_positionnement
+_audit_securite

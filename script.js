@@ -652,6 +652,8 @@ function showResults() {
     let hoursHTML = `<h3>Préconisation du parcours de formation :</h3>`;
     if (correctPercent >= 80) {
       hoursHTML += `<p><strong>Excellent résultat !</strong> Compétence bien assimilée. Vous êtes prêt pour la suite de votre parcours.</p>`;
+    } else if (correctPercent >= 70) {
+      hoursHTML += `<p><strong>Module validé !</strong> Les bases sont acquises. Quelques révisions ciblées sur les questions manquées sont conseillées pour consolider vos acquis.</p>`;
     } else if (correctPercent >= 50) {
       hoursHTML += `<p>Niveau moyen sur ce domaine. Un module court de <strong>10 à 15 heures de renforcement</strong> est recommandé.</p>`;
     } else {

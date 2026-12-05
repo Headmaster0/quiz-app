@@ -355,6 +355,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  document.getElementById('history-all-btn')?.addEventListener('click', basculerAnciensTests);
+
   // Écouteur sur le changement d'utilisateur
   document.getElementById('change-user-btn')?.addEventListener('click', () => {
     localStorage.removeItem('quiz_user');
@@ -371,6 +373,33 @@ function validerUtilisateur(nomSaisi) {
   afficherInterfaceUtilisateur(studentName);
 }
 
+// Carte d'un test passé (date, module, score). avecAnnee = date complète pour l'onglet « anciens tests »
+function carteHistorique(item, avecAnnee) {
+  const options = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  if (avecAnnee) options.year = 'numeric';
+  const date = new Date(item.date_passage).toLocaleDateString('fr-FR', options);
+  const total = Number(item.total_questions) || 0;
+  const pct = total ? Math.round((Number(item.score) / total) * 100) : 0;
+
+  const card = document.createElement('div');
+  card.className = 'history-item';
+  card.innerHTML = `
+    <span class="history-module">${escapeHTML(labelCourt(item.niveau_estime))}</span>
+    <span class="history-score"><strong>${escapeHTML(item.score)}</strong> / ${escapeHTML(item.total_questions)} <small>(${pct} %)</small></span>
+    <span class="history-date">${escapeHTML(date)}</span>
+  `;
+  return card;
+}
+
+// Ouvre / ferme l'onglet « Mes anciens tests »
+function basculerAnciensTests() {
+  const btn = document.getElementById('history-all-btn');
+  const bloc = document.getElementById('history-all');
+  if (!btn || !bloc) return;
+  const ouvert = bloc.classList.toggle('hidden') === false;
+  btn.setAttribute('aria-expanded', String(ouvert));
+}
+
 async function afficherInterfaceUtilisateur(nom) {
   const nameDisplay = document.getElementById('user-name-display');
   const userHeader = document.getElementById('user-header');
@@ -383,42 +412,44 @@ async function afficherInterfaceUtilisateur(nom) {
   if (startContainer) startContainer.classList.add('hidden');
   if (levelSelectionContainer) levelSelectionContainer.classList.remove('hidden');
 
-  // Historique : uniquement les tests passés sur CET appareil (stockés dans le navigateur).
-  // On ne le demande plus au serveur, pour que personne ne puisse voir les scores d'un autre en tapant son nom.
+  // Chargement de l'historique depuis l'API BDD
   try {
     const historyContainer = document.getElementById('history-list');
     if (!historyContainer) return;
+    historyContainer.innerHTML = '<p class="no-history">Chargement de vos résultats…</p>';
+    document.getElementById('history-all-btn')?.classList.add('hidden');
+    document.getElementById('history-all')?.classList.add('hidden');
+    document.getElementById('history-all-btn')?.setAttribute('aria-expanded', 'false');
 
-    const historique = lireHistoriqueLocal(nom);
+    const response = await fetch(`${API_URL}/api/historique/${encodeURIComponent(nom)}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const historique = await response.json();
+
     historyContainer.innerHTML = '';
 
-    if (historique.length === 0) {
-      historyContainer.innerHTML = '<p class="no-history">Aucun test effectué sur cet appareil pour le moment.</p>';
+    if (!Array.isArray(historique) || historique.length === 0) {
+      historyContainer.innerHTML = '<p class="no-history">Aucun test effectué pour le moment.</p>';
       return;
     }
 
-    historique.slice(0, 3).forEach(item => {
-      const date = new Date(item.date_passage).toLocaleDateString('fr-FR', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
+    // 3 derniers tests en haut
+    historique.slice(0, 3).forEach(item => historyContainer.appendChild(carteHistorique(item, false)));
 
-      const card = document.createElement('div');
-      card.className = 'history-item';
-      card.innerHTML = `
-        <span class="history-module">${escapeHTML(labelCourt(item.niveau_estime))}</span>
-        <span class="history-score"><strong>${escapeHTML(item.score)}</strong> / ${escapeHTML(item.total_questions)}</span>
-        <span class="history-date">${escapeHTML(date)}</span>
-      `;
-      historyContainer.appendChild(card);
-    });
+    // Onglet « Mes anciens tests » : tous les tests de l'apprenant
+    const toutBtn = document.getElementById('history-all-btn');
+    const toutBloc = document.getElementById('history-all');
+    const toutListe = document.getElementById('history-all-list');
+    if (toutBtn && toutBloc && toutListe) {
+      toutListe.innerHTML = '';
+      historique.forEach(item => toutListe.appendChild(carteHistorique(item, true)));
+      toutBtn.textContent = `📚 Mes anciens tests (${historique.length})`;
+      toutBtn.classList.remove('hidden');
+    }
   } catch (err) {
     console.error("Erreur chargement historique :", err);
     const historyContainer = document.getElementById('history-list');
     if (historyContainer) {
-      historyContainer.innerHTML = '<p class="no-history">Historique indisponible sur cet appareil.</p>';
+      historyContainer.innerHTML = '<p class="no-history">Historique indisponible pour le moment.</p>';
     }
   }
 }
@@ -569,42 +600,6 @@ function processAnswer(isSkipped) {
   }
 }
 
-// ---------- Historique local (sur l'appareil) ----------
-const CLE_HISTORIQUE = 'quiz_historique';
-const MAX_HISTORIQUE_LOCAL = 50;
-
-function lireToutHistoriqueLocal() {
-  try {
-    const data = JSON.parse(localStorage.getItem(CLE_HISTORIQUE) || '[]');
-    return Array.isArray(data) ? data : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function lireHistoriqueLocal(nom) {
-  const cible = String(nom || '').trim().toLowerCase();
-  return lireToutHistoriqueLocal()
-    .filter(item => item && String(item.nom || '').trim().toLowerCase() === cible)
-    .sort((a, b) => String(b.date_passage).localeCompare(String(a.date_passage)));
-}
-
-function ajouterHistoriqueLocal(nom, score, total, niveau) {
-  try {
-    const liste = lireToutHistoriqueLocal();
-    liste.push({
-      nom: String(nom || '').trim(),
-      score,
-      total_questions: total,
-      niveau_estime: niveau,
-      date_passage: new Date().toISOString()
-    });
-    localStorage.setItem(CLE_HISTORIQUE, JSON.stringify(liste.slice(-MAX_HISTORIQUE_LOCAL)));
-  } catch (e) {
-    // Stockage indisponible (navigation privée...) : on ignore, l'enregistrement serveur reste fait
-  }
-}
-
 // ==========================================
 // 7. BDD & SAUVEGARDE
 // ==========================================
@@ -616,7 +611,6 @@ function afficherStatutSauvegarde(type, message) {
 }
 
 async function sauvegarderResultatBDD(nom, score, total, niveau, reponses) {
-  ajouterHistoriqueLocal(nom, score, total, niveau);
   afficherStatutSauvegarde('pending', 'Enregistrement de votre résultat…');
   try {
     const response = await fetch(`${API_URL}/api/sauvegarder`, {

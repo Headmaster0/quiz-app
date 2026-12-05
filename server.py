@@ -125,9 +125,37 @@ def sauvegarder():
             conn.close()
 
 
-# L'ancienne route /api/historique/<nom> a ete supprimee : elle permettait a n'importe qui
-# de voir les scores d'un apprenant en tapant son nom. L'historique est maintenant garde
-# sur l'appareil de l'apprenant (navigateur), et le formateur voit tout dans admin.html.
+@app.route("/api/historique/<nom>", methods=["GET"])
+def historique(nom):
+    nom = (nom or "").strip()
+    if not nom or len(nom) > MAX_NOM:
+        return jsonify([]), 200
+
+    conn = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(dictionary=True)
+        query = """
+            SELECT score, total_questions, niveau_estime, date_passage
+            FROM resultats_apprenants
+            WHERE LOWER(nom_apprenant) = LOWER(%s)
+            ORDER BY date_passage DESC
+            LIMIT 100
+        """
+        cursor.execute(query, (nom,))
+        results = cursor.fetchall()
+        cursor.close()
+        # date_passage -> texte ISO pour que le JS la lise correctement
+        for r in results:
+            if r.get("date_passage") is not None:
+                r["date_passage"] = r["date_passage"].isoformat()
+        return jsonify(results), 200
+    except Exception as e:
+        app.logger.error("Erreur SQL (historique) : %s", e)
+        return jsonify({"error": "Erreur serveur lors de la lecture de l'historique"}), 500
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
 
 
 # =====================================================================

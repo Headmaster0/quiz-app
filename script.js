@@ -383,20 +383,17 @@ async function afficherInterfaceUtilisateur(nom) {
   if (startContainer) startContainer.classList.add('hidden');
   if (levelSelectionContainer) levelSelectionContainer.classList.remove('hidden');
 
-  // Chargement de l'historique depuis l'API BDD
+  // Historique : uniquement les tests passés sur CET appareil (stockés dans le navigateur).
+  // On ne le demande plus au serveur, pour que personne ne puisse voir les scores d'un autre en tapant son nom.
   try {
     const historyContainer = document.getElementById('history-list');
     if (!historyContainer) return;
-    historyContainer.innerHTML = '<p class="no-history">Chargement de vos résultats…</p>';
 
-    const response = await fetch(`${API_URL}/api/historique/${encodeURIComponent(nom)}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const historique = await response.json();
-
+    const historique = lireHistoriqueLocal(nom);
     historyContainer.innerHTML = '';
 
-    if (!Array.isArray(historique) || historique.length === 0) {
-      historyContainer.innerHTML = '<p class="no-history">Aucun test effectué pour le moment.</p>';
+    if (historique.length === 0) {
+      historyContainer.innerHTML = '<p class="no-history">Aucun test effectué sur cet appareil pour le moment.</p>';
       return;
     }
 
@@ -421,7 +418,7 @@ async function afficherInterfaceUtilisateur(nom) {
     console.error("Erreur chargement historique :", err);
     const historyContainer = document.getElementById('history-list');
     if (historyContainer) {
-      historyContainer.innerHTML = '<p class="no-history">Historique indisponible pour le moment.</p>';
+      historyContainer.innerHTML = '<p class="no-history">Historique indisponible sur cet appareil.</p>';
     }
   }
 }
@@ -572,6 +569,42 @@ function processAnswer(isSkipped) {
   }
 }
 
+// ---------- Historique local (sur l'appareil) ----------
+const CLE_HISTORIQUE = 'quiz_historique';
+const MAX_HISTORIQUE_LOCAL = 50;
+
+function lireToutHistoriqueLocal() {
+  try {
+    const data = JSON.parse(localStorage.getItem(CLE_HISTORIQUE) || '[]');
+    return Array.isArray(data) ? data : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function lireHistoriqueLocal(nom) {
+  const cible = String(nom || '').trim().toLowerCase();
+  return lireToutHistoriqueLocal()
+    .filter(item => item && String(item.nom || '').trim().toLowerCase() === cible)
+    .sort((a, b) => String(b.date_passage).localeCompare(String(a.date_passage)));
+}
+
+function ajouterHistoriqueLocal(nom, score, total, niveau) {
+  try {
+    const liste = lireToutHistoriqueLocal();
+    liste.push({
+      nom: String(nom || '').trim(),
+      score,
+      total_questions: total,
+      niveau_estime: niveau,
+      date_passage: new Date().toISOString()
+    });
+    localStorage.setItem(CLE_HISTORIQUE, JSON.stringify(liste.slice(-MAX_HISTORIQUE_LOCAL)));
+  } catch (e) {
+    // Stockage indisponible (navigation privée...) : on ignore, l'enregistrement serveur reste fait
+  }
+}
+
 // ==========================================
 // 7. BDD & SAUVEGARDE
 // ==========================================
@@ -583,6 +616,7 @@ function afficherStatutSauvegarde(type, message) {
 }
 
 async function sauvegarderResultatBDD(nom, score, total, niveau, reponses) {
+  ajouterHistoriqueLocal(nom, score, total, niveau);
   afficherStatutSauvegarde('pending', 'Enregistrement de votre résultat…');
   try {
     const response = await fetch(`${API_URL}/api/sauvegarder`, {

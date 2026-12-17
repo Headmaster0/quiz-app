@@ -648,10 +648,15 @@ function majBlocCodeOublie() {
   const boite = document.getElementById('lost-box');
   if (!boite) return;
   const oubliOuvert = !document.getElementById('oubli-box')?.classList.contains('hidden');
-  boite.classList.toggle('hidden', !(verifActive() && oubliOuvert));
+  // Connexion Google (preuve que l'adresse est à soi) : seulement si Google est activé
+  boite.classList.toggle('hidden', !(configVerif.google && oubliOuvert));
   document.getElementById('google-lost')?.classList.toggle('hidden', !configVerif.google);
-  document.getElementById('lost-email-row')?.classList.toggle('hidden', !configVerif.codeEmail);
-  if (verifActive() && oubliOuvert && !document.getElementById('code-form')?.classList.contains('hidden')) afficherBoutonGoogle('google-lost');
+  // Envoi du code par e-mail : seulement si Brevo est activé
+  document.getElementById('oubli-email-row')?.classList.toggle('hidden', !configVerif.codeEmail);
+  if (oubliOuvert && !configVerif.codeEmail) {
+    ecrireMessage('oubli', 'L’envoi du code par e-mail n’est pas encore activé : demandez votre code à votre formateur.', '');
+  }
+  if (configVerif.google && oubliOuvert && !document.getElementById('code-form')?.classList.contains('hidden')) afficherBoutonGoogle('google-lost');
 }
 
 const attenteRenvoi = {};
@@ -720,7 +725,7 @@ async function retrouverParEmail(preuve) {
     if (!ok) { ecrireMessage('lost', `❌ ${data.error || 'Aucun espace trouvé'}.`, 'ko'); return; }
     const liste = Array.isArray(data.apprenants) ? data.apprenants : [];
     if (liste.length === 1) {
-      ouvrirEspace(`${liste[0].prenom} ${liste[0].nom}`, normaliserCode(liste[0].code), false);
+      ouvrirEspace(`${liste[0].prenom} ${liste[0].nom}`, normaliserCode(liste[0].code), 'retrouve');
       return;
     }
     ecrireMessage('lost', 'Plusieurs espaces sont liés à cette adresse. Choisissez le vôtre :', 'ok');
@@ -729,7 +734,7 @@ async function retrouverParEmail(preuve) {
       b.type = 'button';
       b.className = 'btn-secondary';
       b.textContent = `${a.prenom} ${String(a.nom || '').toUpperCase()} — code ${a.code}`;
-      b.addEventListener('click', () => ouvrirEspace(`${a.prenom} ${a.nom}`, normaliserCode(a.code), false));
+      b.addEventListener('click', () => ouvrirEspace(`${a.prenom} ${a.nom}`, normaliserCode(a.code), 'retrouve'));
       choix?.appendChild(b);
     });
   } catch (e) {
@@ -737,24 +742,20 @@ async function retrouverParEmail(preuve) {
   }
 }
 
+// « J'ai oublié mon code » : le serveur envoie le code par e-mail (jamais affiché à l'écran)
 async function retrouverCodeOublie() {
-  const val = (id) => (document.getElementById(id)?.value || '').trim();
-  const donnees = { prenom: val('oubli-prenom'), nom: val('oubli-nom'), date_naissance: val('oubli-naissance') };
-  if (!donnees.prenom || !donnees.nom || !donnees.date_naissance) {
-    ecrireMessage('oubli', '❌ Remplissez votre prénom, votre nom et votre date de naissance.', 'ko');
+  const email = (document.getElementById('oubli-email')?.value || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    ecrireMessage('oubli', '❌ Entrez une adresse e-mail valide.', 'ko');
     return;
   }
   const bouton = document.getElementById('oubli-valider');
   bouton.disabled = true;
-  ecrireMessage('oubli', 'Recherche…', '');
+  ecrireMessage('oubli', 'Envoi en cours…', '');
   try {
-    const { ok, data } = await appelJson('/api/apprenants/oubli', donnees);
-    if (!ok || !normaliserCode(data.code)) {
-      ecrireMessage('oubli', `❌ ${data.error || MSG_SERVEUR}.`, 'ko');
-      return;
-    }
-    ecrireMessage('oubli', '', '');
-    ouvrirEspace(`${data.prenom} ${data.nom}`, normaliserCode(data.code), 'retrouve');
+    const { ok, data } = await appelJson('/api/apprenants/oubli', { email });
+    if (!ok) { ecrireMessage('oubli', `❌ ${data.error || MSG_SERVEUR}.`, 'ko'); return; }
+    ecrireMessage('oubli', `📧 ${data.message}.`, 'ok');
   } catch (e) {
     ecrireMessage('oubli', `❌ ${MSG_SERVEUR}`, 'ko');
   } finally {
@@ -822,15 +823,11 @@ function brancherVerifications() {
     const ouvert = boite?.classList.toggle('hidden') === false;
     oubliBtn.setAttribute('aria-expanded', String(ouvert));
     majBlocCodeOublie();
-    if (ouvert) document.getElementById('oubli-prenom')?.focus();
+    if (ouvert) document.getElementById('oubli-email')?.focus();
   });
-  const oubliNaissance = document.getElementById('oubli-naissance');
-  if (oubliNaissance) oubliNaissance.max = new Date().toISOString().slice(0, 10);
   document.getElementById('oubli-valider')?.addEventListener('click', retrouverCodeOublie);
-  ['oubli-prenom', 'oubli-nom', 'oubli-naissance'].forEach(id => {
-    document.getElementById(id)?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); retrouverCodeOublie(); }
-    });
+  document.getElementById('oubli-email')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); retrouverCodeOublie(); }
   });
   document.getElementById('mode-new')?.addEventListener('click', majBlocEmail);
 

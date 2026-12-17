@@ -6,11 +6,11 @@ import os
 import re
 import secrets
 import threading
-import unicodedata
 import time
 from datetime import date, datetime, timedelta
 
 from flask import Flask, request, jsonify
+from markupsafe import escape
 from flask_cors import CORS
 import mysql.connector
 
@@ -618,21 +618,16 @@ def verif_google():
     return jsonify({"email": email, "methode": "google", "preuve": creer_preuve(email, "google")}), 200
 
 
-def envoyer_email_code(email, code):
-    """Envoie le code via l'API de Brevo. Renvoie True si Brevo a accepte l'envoi."""
-    texte = (f"Bonjour,\n\nVotre code de vérification SIDJI Formation est : {code}\n\n"
-             "Il est valable 10 minutes. Si vous n'avez rien demandé, ignorez simplement cet e-mail.\n")
-    html = (f"<p>Bonjour,</p><p>Votre code de vérification <strong>SIDJI Formation</strong> est :</p>"
-            f"<p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">{code}</p>"
-            "<p>Il est valable 10 minutes. Si vous n'avez rien demandé, ignorez simplement cet e-mail.</p>")
+def envoyer_email(destinataire, sujet, texte, html):
+    """Envoie un e-mail via l'API de Brevo. Renvoie True si Brevo a accepte l'envoi."""
     try:
         r = requests.post(
             "https://api.brevo.com/v3/smtp/email",
             headers={"api-key": BREVO_API_KEY, "accept": "application/json", "content-type": "application/json"},
             json={
                 "sender": {"name": BREVO_NOM_EXPEDITEUR, "email": BREVO_EXPEDITEUR},
-                "to": [{"email": email}],
-                "subject": f"Votre code SIDJI Formation : {code}",
+                "to": [{"email": destinataire}],
+                "subject": sujet,
                 "textContent": texte,
                 "htmlContent": html,
             },
@@ -645,6 +640,34 @@ def envoyer_email_code(email, code):
         app.logger.error("Brevo a refuse l'envoi (HTTP %s) : %s", r.status_code, r.text[:200])
         return False
     return True
+
+
+def envoyer_email_code(email, code):
+    texte = (f"Bonjour,\n\nVotre code de vérification SIDJI Formation est : {code}\n\n"
+             "Il est valable 10 minutes. Si vous n'avez rien demandé, ignorez simplement cet e-mail.\n")
+    html = (f"<p>Bonjour,</p><p>Votre code de vérification <strong>SIDJI Formation</strong> est :</p>"
+            f"<p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">{code}</p>"
+            "<p>Il est valable 10 minutes. Si vous n'avez rien demandé, ignorez simplement cet e-mail.</p>")
+    return envoyer_email(email, f"Votre code SIDJI Formation : {code}", texte, html)
+
+
+def envoyer_email_codes_apprenant(email, espaces):
+    """« J'ai oublie mon code » : envoie le ou les codes apprenant lies a cette adresse."""
+    lignes_texte = "\n".join(f"- {e['prenom']} {e['nom']} : {e['code']}" for e in espaces)
+    lignes_html = "".join(
+        f"<li>{escape(e['prenom'])} {escape(e['nom'])} : "
+        f"<strong style=\"font-size:20px;letter-spacing:3px\">{escape(e['code'])}</strong></li>"
+        for e in espaces
+    )
+    pluriel = len(espaces) > 1
+    texte = (f"Bonjour,\n\nVoici {'vos codes apprenant' if pluriel else 'votre code apprenant'} SIDJI Formation :\n"
+             f"{lignes_texte}\n\nNotez-le bien : il permet de retrouver vos résultats sur le site.\n"
+             "Si vous n'avez rien demandé, ignorez simplement cet e-mail.\n")
+    html = (f"<p>Bonjour,</p><p>Voici {'vos codes apprenant' if pluriel else 'votre code apprenant'} "
+            f"<strong>SIDJI Formation</strong> :</p><ul>{lignes_html}</ul>"
+            "<p>Notez-le bien : il permet de retrouver vos résultats sur le site.</p>"
+            "<p>Si vous n'avez rien demandé, ignorez simplement cet e-mail.</p>")
+    return envoyer_email(email, "Votre code apprenant SIDJI Formation", texte, html)
 
 
 @app.route("/api/verif/email/envoyer", methods=["POST"])
@@ -755,81 +778,83 @@ def verif_email_valider():
     return jsonify({"email": email, "methode": "code", "preuve": creer_preuve(email, "code")}), 200
 
 
-def cle_personne(prenom, nom):
-    """« Élodie  DUPONT » et « elodie dupont » donnent la meme cle (pour compter les essais)."""
-    texte = unicodedata.normalize("NFKD", f"{prenom} {nom}".lower())
-    texte = "".join(c for c in texte if not unicodedata.combining(c))
-    return " ".join(texte.split())[:120]
+MESSAGE_OUBLI = ("Si cette adresse correspond à un espace apprenant, un e-mail contenant votre code "
+                 "vient d'être envoyé. Pensez à regarder dans les courriers indésirables (spams). "
+                 "Sinon, demandez votre code à votre formateur")
 
 
 @app.route("/api/apprenants/oubli", methods=["POST"])
 def code_oublie():
-    """« J'ai oublie mon code » : retrouve le code avec prenom + nom + date de naissance.
-    Essais limites pour qu'on ne puisse pas deviner la date de naissance de quelqu'un."""
+    """« J'ai oublie mon code » : le code est ENVOYE a l'adresse e-mail de l'apprenant,
+    jamais affiche a l'ecran. La reponse est toujours la meme (on ne revele pas qui est inscrit)."""
+    if not EMAIL_ACTIF:
+        return jsonify({"error": "L'envoi du code par e-mail n'est pas encore activé. "
+                                 "Demandez votre code à votre formateur"}), 503
     data = request.get_json(silent=True) or {}
-    prenom = texte_valide(data.get("prenom"), MAX_PRENOM)
-    nom = texte_valide(data.get("nom"), MAX_NOM_FAMILLE)
-    naissance = date_naissance_valide(data.get("date_naissance"))
-    if prenom is None or nom is None or naissance is None:
-        return jsonify({"error": "Merci de remplir votre prénom, votre nom et votre date de naissance"}), 400
-    cible = cle_personne(prenom, nom)
+    email = email_valide(data.get("email"))
+    if email is None:
+        return jsonify({"error": "Adresse e-mail invalide"}), 400
     ip = adresse_ip()
 
     conn = None
+    espaces = []
     try:
         conn = get_connection()
         cursor = conn.cursor(buffered=True)
-        try:  # menage : on oublie les essais de plus de 2 jours
+        try:  # menage : on oublie les demandes de plus de 2 jours
             cursor.execute("DELETE FROM tentatives_oubli WHERE cree_le < NOW() - INTERVAL 2 DAY")
             conn.commit()
         except Exception:
             conn.rollback()
-        # Limites : 5 erreurs par 15 min et 20 par jour depuis une meme connexion,
-        # 10 erreurs par jour pour un meme prenom + nom (quelle que soit la connexion)
+        # Limites anti-abus : 3 demandes par heure pour une adresse,
+        # 5 par 15 min et 20 par jour depuis une meme connexion
+        cursor.execute(
+            "SELECT COUNT(*) FROM tentatives_oubli WHERE cible = %s AND cree_le > NOW() - INTERVAL 1 HOUR",
+            (email,),
+        )
+        if cursor.fetchone()[0] >= 3:
+            return jsonify({"error": "Trop de demandes pour cette adresse. Réessayez dans une heure"}), 429
         if ip:
             cursor.execute(
                 "SELECT COALESCE(SUM(cree_le > NOW() - INTERVAL 15 MINUTE), 0), COUNT(*) FROM tentatives_oubli "
-                "WHERE ip = %s AND reussi = 0 AND cree_le > NOW() - INTERVAL 1 DAY",
+                "WHERE ip = %s AND cree_le > NOW() - INTERVAL 1 DAY",
                 (ip,),
             )
             recentes, jour = cursor.fetchone()
             if recentes >= 5 or jour >= 20:
-                return jsonify({"error": "Trop d'essais. Réessayez plus tard ou demandez votre code à votre formateur"}), 429
+                return jsonify({"error": "Trop de demandes. Réessayez plus tard ou demandez votre code à votre formateur"}), 429
+        # Plafond quotidien commun avec les codes de verification (offre gratuite Brevo)
         cursor.execute(
-            "SELECT COUNT(*) FROM tentatives_oubli WHERE cible = %s AND reussi = 0 AND cree_le > NOW() - INTERVAL 1 DAY",
-            (cible,),
+            "SELECT (SELECT COUNT(*) FROM verifications_email WHERE cree_le >= CURDATE()) + "
+            "(SELECT COUNT(*) FROM tentatives_oubli WHERE reussi = 1 AND cree_le >= CURDATE())"
         )
-        if cursor.fetchone()[0] >= 10:
-            return jsonify({"error": "Trop d'essais pour ce nom aujourd'hui. Demandez votre code à votre formateur"}), 429
+        if cursor.fetchone()[0] >= EMAILS_MAX_PAR_JOUR:
+            return jsonify({"error": "Le service d'envoi est saturé aujourd'hui. Réessayez demain "
+                                     "ou demandez votre code à votre formateur"}), 503
 
-        # La comparaison de MySQL ignore deja les majuscules et les accents
         cursor.execute(
-            "SELECT code_apprenant, prenom, nom FROM apprenants "
-            "WHERE prenom = %s AND nom = %s AND date_naissance = %s LIMIT 3",
-            (prenom, nom, naissance),
+            "SELECT code_apprenant, prenom, nom FROM apprenants WHERE email = %s "
+            "ORDER BY date_inscription DESC LIMIT 5",
+            (email,),
         )
-        lignes = cursor.fetchall()
+        espaces = [{"code": l[0], "prenom": l[1], "nom": l[2]} for l in cursor.fetchall()]
         cursor.execute(
             "INSERT INTO tentatives_oubli (cible, ip, reussi) VALUES (%s, %s, %s)",
-            (cible, ip, 1 if len(lignes) == 1 else 0),
+            (email, ip, 1 if espaces else 0),
         )
         conn.commit()
         cursor.close()
     except Exception as e:
         app.logger.error("Erreur SQL (code_oublie) : %s", e)
-        return jsonify({"error": "Erreur serveur lors de la recherche"}), 500
+        return jsonify({"error": "Erreur serveur, réessayez plus tard"}), 500
     finally:
         if conn is not None and conn.is_connected():
             conn.close()
 
-    if not lignes:
-        return jsonify({"error": "Aucun espace ne correspond. Vérifiez l'orthographe et la date de naissance, "
-                                 "ou demandez votre code à votre formateur"}), 404
-    if len(lignes) > 1:
-        return jsonify({"error": "Plusieurs espaces correspondent à ces informations : "
-                                 "demandez votre code à votre formateur"}), 409
-    code, prenom_trouve, nom_trouve = lignes[0]
-    return jsonify({"code": code, "prenom": prenom_trouve, "nom": nom_trouve}), 200
+    if espaces and not envoyer_email_codes_apprenant(email, espaces):
+        app.logger.error("Code oublie : l'e-mail n'a pas pu etre envoye")
+    # Meme reponse dans tous les cas
+    return jsonify({"message": MESSAGE_OUBLI}), 200
 
 
 @app.route("/api/apprenants/retrouver", methods=["POST"])

@@ -105,33 +105,19 @@
                     <button type="button" class="link-oubli" id="oubli-btn" aria-expanded="false" aria-controls="oubli-box">🤔 J'ai oublié mon code</button>
 
                     <div id="oubli-box" class="lost-box hidden">
-                        <p class="verif-titre">Retrouvez votre code avec les informations données lors de votre inscription :</p>
-                        <div class="form-row">
-                            <label class="field"><span>Prénom</span>
-                                <input type="text" id="oubli-prenom" maxlength="49" autocomplete="given-name"></label>
-                            <label class="field"><span>Nom</span>
-                                <input type="text" id="oubli-nom" maxlength="49" autocomplete="family-name"></label>
+                        <p class="verif-titre">Entrez l'adresse e-mail donnée lors de votre inscription : votre code vous sera envoyé par e-mail.</p>
+                        <div class="email-group" id="oubli-email-row">
+                            <input type="email" id="oubli-email" maxlength="120" autocomplete="email" placeholder="Votre adresse e-mail" aria-label="Votre adresse e-mail">
+                            <button type="button" class="btn-secondary" id="oubli-valider">📧 Recevoir mon code</button>
                         </div>
-                        <label class="field"><span>Date de naissance</span>
-                            <input type="date" id="oubli-naissance" min="1900-01-01" autocomplete="bday"></label>
-                        <button type="button" class="btn-secondary" id="oubli-valider">🔎 Retrouver mon code</button>
                         <p class="field-help" id="msg-oubli" aria-live="polite"></p>
-                        <p class="privacy-note">Vous pouvez aussi demander votre code à votre formateur.</p>
-                    </div>
-
-                    <div id="lost-box" class="lost-box hidden">
-                        <p class="verif-titre">Code oublié ? Retrouvez votre espace grâce à l'adresse e-mail vérifiée lors de votre inscription :</p>
-                        <div class="google-slot hidden" id="google-lost"></div>
-                        <div class="email-group hidden" id="lost-email-row">
-                            <input type="email" id="lost-email" maxlength="120" autocomplete="email" placeholder="Votre adresse e-mail" aria-label="Votre adresse e-mail">
-                            <button type="button" class="btn-secondary" id="send-lost">📧 Recevoir un code</button>
+                        <div id="lost-box" class="hidden">
+                            <p class="verif-titre">Ou, si vous avez vérifié votre adresse avec Google à l'inscription :</p>
+                            <div class="google-slot hidden" id="google-lost"></div>
+                            <p class="field-help" id="msg-lost" aria-live="polite"></p>
+                            <div id="lost-choix" class="lost-choix"></div>
                         </div>
-                        <div class="code-row hidden" id="coderow-lost">
-                            <input type="text" id="code-lost" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code à 6 chiffres" aria-label="Code reçu par e-mail">
-                            <button type="button" class="btn-secondary" id="valider-lost">Valider</button>
-                        </div>
-                        <p class="field-help" id="msg-lost" aria-live="polite"></p>
-                        <div id="lost-choix" class="lost-choix"></div>
+                        <p class="privacy-note">Pas d'e-mail enregistré ? Demandez votre code à votre formateur.</p>
                     </div>
                 </form>
             </div>

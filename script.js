@@ -647,10 +647,11 @@ function majBlocEmail() {
 function majBlocCodeOublie() {
   const boite = document.getElementById('lost-box');
   if (!boite) return;
-  boite.classList.toggle('hidden', !verifActive());
+  const oubliOuvert = !document.getElementById('oubli-box')?.classList.contains('hidden');
+  boite.classList.toggle('hidden', !(verifActive() && oubliOuvert));
   document.getElementById('google-lost')?.classList.toggle('hidden', !configVerif.google);
   document.getElementById('lost-email-row')?.classList.toggle('hidden', !configVerif.codeEmail);
-  if (verifActive() && !document.getElementById('code-form')?.classList.contains('hidden')) afficherBoutonGoogle('google-lost');
+  if (verifActive() && oubliOuvert && !document.getElementById('code-form')?.classList.contains('hidden')) afficherBoutonGoogle('google-lost');
 }
 
 const attenteRenvoi = {};
@@ -736,6 +737,31 @@ async function retrouverParEmail(preuve) {
   }
 }
 
+async function retrouverCodeOublie() {
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const donnees = { prenom: val('oubli-prenom'), nom: val('oubli-nom'), date_naissance: val('oubli-naissance') };
+  if (!donnees.prenom || !donnees.nom || !donnees.date_naissance) {
+    ecrireMessage('oubli', '❌ Remplissez votre prénom, votre nom et votre date de naissance.', 'ko');
+    return;
+  }
+  const bouton = document.getElementById('oubli-valider');
+  bouton.disabled = true;
+  ecrireMessage('oubli', 'Recherche…', '');
+  try {
+    const { ok, data } = await appelJson('/api/apprenants/oubli', donnees);
+    if (!ok || !normaliserCode(data.code)) {
+      ecrireMessage('oubli', `❌ ${data.error || MSG_SERVEUR}.`, 'ko');
+      return;
+    }
+    ecrireMessage('oubli', '', '');
+    ouvrirEspace(`${data.prenom} ${data.nom}`, normaliserCode(data.code), 'retrouve');
+  } catch (e) {
+    ecrireMessage('oubli', `❌ ${MSG_SERVEUR}`, 'ko');
+  } finally {
+    bouton.disabled = false;
+  }
+}
+
 async function chargerConfigVerif() {
   try {
     const response = await fetch(`${API_URL}/api/config`);
@@ -788,6 +814,24 @@ function brancherVerifications() {
     });
   });
   document.getElementById('mode-code')?.addEventListener('click', majBlocCodeOublie);
+
+  // « J'ai oublié mon code »
+  const oubliBtn = document.getElementById('oubli-btn');
+  oubliBtn?.addEventListener('click', () => {
+    const boite = document.getElementById('oubli-box');
+    const ouvert = boite?.classList.toggle('hidden') === false;
+    oubliBtn.setAttribute('aria-expanded', String(ouvert));
+    majBlocCodeOublie();
+    if (ouvert) document.getElementById('oubli-prenom')?.focus();
+  });
+  const oubliNaissance = document.getElementById('oubli-naissance');
+  if (oubliNaissance) oubliNaissance.max = new Date().toISOString().slice(0, 10);
+  document.getElementById('oubli-valider')?.addEventListener('click', retrouverCodeOublie);
+  ['oubli-prenom', 'oubli-nom', 'oubli-naissance'].forEach(id => {
+    document.getElementById(id)?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); retrouverCodeOublie(); }
+    });
+  });
   document.getElementById('mode-new')?.addEventListener('click', majBlocEmail);
 
   chargerConfigVerif();
@@ -882,9 +926,11 @@ async function afficherInterfaceUtilisateur(nom, nouveau) {
   document.getElementById('user-code-box')?.classList.toggle('user-code-new', !!nouveau);
   const codeHint = document.getElementById('user-code-hint');
   if (codeHint) {
-    codeHint.textContent = nouveau
-      ? '✅ Votre espace est créé ! Notez bien ce code (photo, papier…) : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.'
-      : 'Notez-le : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.';
+    codeHint.textContent = nouveau === 'retrouve'
+      ? '🔑 Voici votre code ! Notez-le bien cette fois (photo, papier…) : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.'
+      : nouveau
+        ? '✅ Votre espace est créé ! Notez bien ce code (photo, papier…) : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.'
+        : 'Notez-le : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.';
   }
   if (userHeader) userHeader.classList.remove('hidden');
   if (inputContainer) inputContainer.classList.add('hidden');

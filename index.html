@@ -102,6 +102,22 @@
                         <input type="text" id="student-code" class="code-input" placeholder="Ex : AB2C-D3EF" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
                     <p class="form-error" id="code-error" role="alert"></p>
                     <button type="submit" class="btn" id="code-btn">Retrouver mon espace</button>
+                    <button type="button" class="link-oubli" id="oubli-btn" aria-expanded="false" aria-controls="oubli-box">🤔 J'ai oublié mon code</button>
+
+                    <div id="oubli-box" class="lost-box hidden">
+                        <p class="verif-titre">Retrouvez votre code avec les informations données lors de votre inscription :</p>
+                        <div class="form-row">
+                            <label class="field"><span>Prénom</span>
+                                <input type="text" id="oubli-prenom" maxlength="49" autocomplete="given-name"></label>
+                            <label class="field"><span>Nom</span>
+                                <input type="text" id="oubli-nom" maxlength="49" autocomplete="family-name"></label>
+                        </div>
+                        <label class="field"><span>Date de naissance</span>
+                            <input type="date" id="oubli-naissance" min="1900-01-01" autocomplete="bday"></label>
+                        <button type="button" class="btn-secondary" id="oubli-valider">🔎 Retrouver mon code</button>
+                        <p class="field-help" id="msg-oubli" aria-live="polite"></p>
+                        <p class="privacy-note">Vous pouvez aussi demander votre code à votre formateur.</p>
+                    </div>
 
                     <div id="lost-box" class="lost-box hidden">
                         <p class="verif-titre">Code oublié ? Retrouvez votre espace grâce à l'adresse e-mail vérifiée lors de votre inscription :</p>

@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import threading
+import unicodedata
 import time
 from datetime import date, datetime, timedelta
 
@@ -294,6 +295,19 @@ SQL_TABLE_VERIFICATIONS = """
         KEY idx_verif_date (cree_le)
     ) DEFAULT CHARSET=utf8mb4
 """
+SQL_TABLE_OUBLI = """
+    CREATE TABLE IF NOT EXISTS tentatives_oubli (
+        id INT NOT NULL AUTO_INCREMENT,
+        cible VARCHAR(120) NOT NULL,
+        ip VARCHAR(45) NULL,
+        reussi TINYINT(1) NOT NULL DEFAULT 0,
+        cree_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_oubli_cible (cible),
+        KEY idx_oubli_ip (ip),
+        KEY idx_oubli_date (cree_le)
+    ) DEFAULT CHARSET=utf8mb4
+"""
 # Colonnes ajoutees apres coup a la table apprenants (si elle existait deja)
 COLONNES_AJOUTEES = [
     ("telephone_pays", "ADD COLUMN telephone_pays CHAR(2) NULL AFTER telephone"),
@@ -335,6 +349,7 @@ def preparer_base(conn):
             cursor = conn.cursor(buffered=True)
             cursor.execute(SQL_TABLE_APPRENANTS)
             cursor.execute(SQL_TABLE_VERIFICATIONS)
+            cursor.execute(SQL_TABLE_OUBLI)
             for colonne, ordre in COLONNES_AJOUTEES:
                 if not colonne_existe(cursor, "apprenants", colonne):
                     cursor.execute(f"ALTER TABLE apprenants {ordre}")
@@ -738,6 +753,83 @@ def verif_email_valider():
         if conn is not None and conn.is_connected():
             conn.close()
     return jsonify({"email": email, "methode": "code", "preuve": creer_preuve(email, "code")}), 200
+
+
+def cle_personne(prenom, nom):
+    """« Élodie  DUPONT » et « elodie dupont » donnent la meme cle (pour compter les essais)."""
+    texte = unicodedata.normalize("NFKD", f"{prenom} {nom}".lower())
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return " ".join(texte.split())[:120]
+
+
+@app.route("/api/apprenants/oubli", methods=["POST"])
+def code_oublie():
+    """« J'ai oublie mon code » : retrouve le code avec prenom + nom + date de naissance.
+    Essais limites pour qu'on ne puisse pas deviner la date de naissance de quelqu'un."""
+    data = request.get_json(silent=True) or {}
+    prenom = texte_valide(data.get("prenom"), MAX_PRENOM)
+    nom = texte_valide(data.get("nom"), MAX_NOM_FAMILLE)
+    naissance = date_naissance_valide(data.get("date_naissance"))
+    if prenom is None or nom is None or naissance is None:
+        return jsonify({"error": "Merci de remplir votre prénom, votre nom et votre date de naissance"}), 400
+    cible = cle_personne(prenom, nom)
+    ip = adresse_ip()
+
+    conn = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(buffered=True)
+        try:  # menage : on oublie les essais de plus de 2 jours
+            cursor.execute("DELETE FROM tentatives_oubli WHERE cree_le < NOW() - INTERVAL 2 DAY")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+        # Limites : 5 erreurs par 15 min et 20 par jour depuis une meme connexion,
+        # 10 erreurs par jour pour un meme prenom + nom (quelle que soit la connexion)
+        if ip:
+            cursor.execute(
+                "SELECT COALESCE(SUM(cree_le > NOW() - INTERVAL 15 MINUTE), 0), COUNT(*) FROM tentatives_oubli "
+                "WHERE ip = %s AND reussi = 0 AND cree_le > NOW() - INTERVAL 1 DAY",
+                (ip,),
+            )
+            recentes, jour = cursor.fetchone()
+            if recentes >= 5 or jour >= 20:
+                return jsonify({"error": "Trop d'essais. Réessayez plus tard ou demandez votre code à votre formateur"}), 429
+        cursor.execute(
+            "SELECT COUNT(*) FROM tentatives_oubli WHERE cible = %s AND reussi = 0 AND cree_le > NOW() - INTERVAL 1 DAY",
+            (cible,),
+        )
+        if cursor.fetchone()[0] >= 10:
+            return jsonify({"error": "Trop d'essais pour ce nom aujourd'hui. Demandez votre code à votre formateur"}), 429
+
+        # La comparaison de MySQL ignore deja les majuscules et les accents
+        cursor.execute(
+            "SELECT code_apprenant, prenom, nom FROM apprenants "
+            "WHERE prenom = %s AND nom = %s AND date_naissance = %s LIMIT 3",
+            (prenom, nom, naissance),
+        )
+        lignes = cursor.fetchall()
+        cursor.execute(
+            "INSERT INTO tentatives_oubli (cible, ip, reussi) VALUES (%s, %s, %s)",
+            (cible, ip, 1 if len(lignes) == 1 else 0),
+        )
+        conn.commit()
+        cursor.close()
+    except Exception as e:
+        app.logger.error("Erreur SQL (code_oublie) : %s", e)
+        return jsonify({"error": "Erreur serveur lors de la recherche"}), 500
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+    if not lignes:
+        return jsonify({"error": "Aucun espace ne correspond. Vérifiez l'orthographe et la date de naissance, "
+                                 "ou demandez votre code à votre formateur"}), 404
+    if len(lignes) > 1:
+        return jsonify({"error": "Plusieurs espaces correspondent à ces informations : "
+                                 "demandez votre code à votre formateur"}), 409
+    code, prenom_trouve, nom_trouve = lignes[0]
+    return jsonify({"code": code, "prenom": prenom_trouve, "nom": nom_trouve}), 200
 
 
 @app.route("/api/apprenants/retrouver", methods=["POST"])

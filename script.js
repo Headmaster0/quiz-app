@@ -280,9 +280,7 @@ let selectedOptionIndex = null;
 // 3. ÉLÉMENTS DU DOM
 // ==========================================
 const startContainer = document.getElementById('start-container');
-const studentNameInput = document.getElementById('student-name');
 const studentCodeInput = document.getElementById('student-code');
-const startBtn = document.getElementById('start-btn');
 const levelSelectionContainer = document.getElementById('level-selection-container');
 
 const quizContainer = document.getElementById('quiz-container');
@@ -317,8 +315,7 @@ function shuffleArray(array) {
 // ==========================================
 // 5. GESTION DE L'UTILISATEUR & HISTORIQUE
 // ==========================================
-// Code apprenant : 8 caractères tirés au hasard (sans I, O, 0, 1 pour éviter les confusions)
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Code apprenant (ex : AB2C-D3EF) : créé par le serveur à la première visite
 const CODE_REGEX = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 
 function normaliserCode(valeur) {
@@ -327,57 +324,124 @@ function normaliserCode(valeur) {
   return CODE_REGEX.test(c) ? c : '';
 }
 
-function genererCode() {
-  const tirage = new Uint32Array(8);
-  crypto.getRandomValues(tirage);
-  let code = '';
-  for (let i = 0; i < 8; i++) {
-    code += CODE_ALPHABET[tirage[i] % CODE_ALPHABET.length];
-    if (i === 3) code += '-';
-  }
-  return code;
-}
-
 function memoriserCode(code) {
   studentCode = code;
   try { localStorage.setItem('quiz_code', code); } catch (e) {}
 }
 
+// Ouvre l'espace de l'apprenant (après création ou après saisie du code)
+function ouvrirEspace(nomComplet, code, nouveau) {
+  studentName = nomComplet;
+  memoriserCode(code);
+  try { localStorage.setItem('quiz_user', studentName); } catch (e) {}
+  afficherInterfaceUtilisateur(studentName, nouveau);
+}
+
+// Bascule entre « Première visite » et « J'ai déjà un code »
+function afficherMode(mode) {
+  const estNouveau = mode === 'new';
+  document.getElementById('new-learner-form')?.classList.toggle('hidden', !estNouveau);
+  document.getElementById('code-form')?.classList.toggle('hidden', estNouveau);
+  [['mode-new', estNouveau], ['mode-code', !estNouveau]].forEach(([id, actif]) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.classList.toggle('active', actif);
+    b.setAttribute('aria-selected', String(actif));
+  });
+  (estNouveau ? document.getElementById('learner-prenom') : studentCodeInput)?.focus();
+}
+
+const MSG_SERVEUR = 'Connexion au serveur impossible. Il se réveille peut-être (jusqu’à 1 minute) : réessayez dans un instant.';
+
+async function creerEspace(e) {
+  e.preventDefault();
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const erreur = document.getElementById('new-learner-error');
+  const bouton = document.getElementById('new-learner-btn');
+  const donnees = {
+    prenom: val('learner-prenom'),
+    nom: val('learner-nom'),
+    date_naissance: val('learner-naissance'),
+    telephone: val('learner-tel'),
+    email: val('learner-email')
+  };
+  erreur.textContent = '';
+  if (!donnees.prenom || !donnees.nom || !donnees.date_naissance) {
+    erreur.textContent = 'Merci de remplir votre prénom, votre nom et votre date de naissance.';
+    return;
+  }
+  bouton.disabled = true;
+  bouton.textContent = 'Création de votre espace…';
+  try {
+    const response = await fetch(`${API_URL}/api/apprenants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(donnees)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !normaliserCode(data.code)) {
+      erreur.textContent = data.error ? `⚠️ ${data.error}.` : MSG_SERVEUR;
+      return;
+    }
+    ouvrirEspace(`${data.prenom} ${data.nom}`, normaliserCode(data.code), true);
+  } catch (err) {
+    erreur.textContent = MSG_SERVEUR;
+  } finally {
+    bouton.disabled = false;
+    bouton.textContent = 'Créer mon espace';
+  }
+}
+
+async function retrouverEspace(e) {
+  e.preventDefault();
+  const erreur = document.getElementById('code-error');
+  const bouton = document.getElementById('code-btn');
+  erreur.textContent = '';
+  const code = normaliserCode(studentCodeInput?.value);
+  if (!code) {
+    erreur.textContent = 'Ce code n’est pas valide. Il ressemble à : AB2C-D3EF.';
+    return;
+  }
+  bouton.disabled = true;
+  bouton.textContent = 'Recherche…';
+  try {
+    const response = await fetch(`${API_URL}/api/apprenants/${encodeURIComponent(code)}`);
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+      erreur.textContent = 'Code inconnu. Vérifiez-le, ou choisissez « Première visite ».';
+      return;
+    }
+    if (!response.ok) { erreur.textContent = MSG_SERVEUR; return; }
+    ouvrirEspace(`${data.prenom} ${data.nom}`, code, false);
+  } catch (err) {
+    erreur.textContent = MSG_SERVEUR;
+  } finally {
+    bouton.disabled = false;
+    bouton.textContent = 'Retrouver mon espace';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-  const savedUser = localStorage.getItem('quiz_user');
-  if (savedUser) {
+  let savedUser = null, savedCode = '';
+  try {
+    savedUser = localStorage.getItem('quiz_user');
+    savedCode = normaliserCode(localStorage.getItem('quiz_code'));
+  } catch (e) {}
+  if (savedUser && savedCode) {
     studentName = savedUser;
-    let codeEnregistre = '';
-    try { codeEnregistre = normaliserCode(localStorage.getItem('quiz_code')); } catch (e) {}
-    memoriserCode(codeEnregistre || genererCode());
+    studentCode = savedCode;
     afficherInterfaceUtilisateur(studentName);
+  } else if (savedUser) {
+    // Ancienne version du site (sans code) : on redemande les informations
+    try { localStorage.removeItem('quiz_user'); } catch (e) {}
   }
 
-  // Écouteur sur la saisie initiale si le bouton existe
-  if (startBtn) {
-    startBtn.onclick = () => {
-      const nom = studentNameInput ? studentNameInput.value.trim() : '';
-      if (!nom) {
-        alert('Veuillez entrer votre prénom et nom.');
-        return;
-      }
-      const codeSaisi = studentCodeInput ? studentCodeInput.value.trim() : '';
-      const code = normaliserCode(codeSaisi);
-      if (codeSaisi && !code) {
-        alert('Ce code apprenant n’est pas valide. Il ressemble à : AB2C-D3EF. Laissez la case vide si vous n’en avez pas.');
-        return;
-      }
-      validerUtilisateur(nom, code);
-    };
-  }
-
-  // Valider le nom avec la touche Entrée
-  studentNameInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') startBtn?.click();
-  });
-  studentCodeInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') startBtn?.click();
-  });
+  document.getElementById('mode-new')?.addEventListener('click', () => afficherMode('new'));
+  document.getElementById('mode-code')?.addEventListener('click', () => afficherMode('code'));
+  document.getElementById('new-learner-form')?.addEventListener('submit', creerEspace);
+  document.getElementById('code-form')?.addEventListener('submit', retrouverEspace);
+  const naissance = document.getElementById('learner-naissance');
+  if (naissance) naissance.max = new Date().toISOString().slice(0, 10);
 
   // Lecture à voix haute
   const listenBtn = document.getElementById('listen-btn');
@@ -399,22 +463,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Écouteur sur le changement d'utilisateur
   document.getElementById('change-user-btn')?.addEventListener('click', () => {
-    localStorage.removeItem('quiz_user');
-    try { localStorage.removeItem('quiz_code'); } catch (e) {}
+    try {
+      localStorage.removeItem('quiz_user');
+      localStorage.removeItem('quiz_code');
+    } catch (e) {}
     location.reload();
   });
 });
-
-function validerUtilisateur(nomSaisi, codeSaisi) {
-  const nomPropre = nomSaisi.trim();
-  if (!nomPropre) return;
-
-  studentName = nomPropre;
-  // Code déjà connu (autre appareil) ou nouveau code tiré au hasard
-  memoriserCode(normaliserCode(codeSaisi) || genererCode());
-  localStorage.setItem('quiz_user', studentName);
-  afficherInterfaceUtilisateur(studentName);
-}
 
 // Carte d'un test passé (date, module, score). avecAnnee = date complète pour l'onglet « anciens tests »
 function carteHistorique(item, avecAnnee) {
@@ -443,7 +498,7 @@ function basculerAnciensTests() {
   btn.setAttribute('aria-expanded', String(ouvert));
 }
 
-async function afficherInterfaceUtilisateur(nom) {
+async function afficherInterfaceUtilisateur(nom, nouveau) {
   const nameDisplay = document.getElementById('user-name-display');
   const userHeader = document.getElementById('user-header');
   const inputContainer = document.getElementById('name-input-container');
@@ -451,6 +506,13 @@ async function afficherInterfaceUtilisateur(nom) {
   if (nameDisplay) nameDisplay.textContent = nom;
   const codeDisplay = document.getElementById('user-code-display');
   if (codeDisplay) codeDisplay.textContent = studentCode;
+  document.getElementById('user-code-box')?.classList.toggle('user-code-new', !!nouveau);
+  const codeHint = document.getElementById('user-code-hint');
+  if (codeHint) {
+    codeHint.textContent = nouveau
+      ? '✅ Votre espace est créé ! Notez bien ce code (photo, papier…) : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.'
+      : 'Notez-le : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.';
+  }
   if (userHeader) userHeader.classList.remove('hidden');
   if (inputContainer) inputContainer.classList.add('hidden');
 
@@ -466,7 +528,7 @@ async function afficherInterfaceUtilisateur(nom) {
     document.getElementById('history-all')?.classList.add('hidden');
     document.getElementById('history-all-btn')?.setAttribute('aria-expanded', 'false');
 
-    if (!studentCode) memoriserCode(genererCode());
+    if (!studentCode) return;
     const response = await fetch(`${API_URL}/api/historique/${encodeURIComponent(studentCode)}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const historique = await response.json();

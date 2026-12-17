@@ -5,6 +5,9 @@
 
 const SEUIL_VALIDE = 70; // % à partir duquel un module est considéré validé
 let resultatsCourants = [];
+let apprenantsCourants = [];
+let vueCourante = 'resultats';
+let ficheOuverte = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,7 +60,10 @@ async function seConnecter(code) {
 function seDeconnecter() {
   setCode('');
   resultatsCourants = [];
+  apprenantsCourants = [];
   $('results-body').innerHTML = '';
+  $('learners-body').innerHTML = '';
+  afficherVue('resultats', false);
   $('dashboard').classList.add('hidden');
   $('login-section').classList.remove('hidden');
   $('admin-code').value = '';
@@ -126,7 +132,9 @@ function afficherTableau(liste) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td data-label="Date">${formatDate(r.date)}</td>
-      <td data-label="Apprenant"><button type="button" class="link-btn" data-filter-name="${esc(r.code || r.nom)}" title="Voir tous les tests de cet apprenant">${esc(r.nom)}</button>${r.code ? `<small class="code-apprenant">${esc(r.code)}</small>` : ''}</td>
+      <td data-label="Apprenant">${r.code && r.prenom
+        ? `<button type="button" class="link-btn" data-fiche-index="${i}" title="Voir la fiche de l'apprenant">${esc(r.prenom)} ${esc(String(r.nom_famille || '').toUpperCase())}</button><small class="code-apprenant">${esc(r.code)}</small>`
+        : `<button type="button" class="link-btn" data-filter-name="${esc(r.code || r.nom)}" title="Voir tous les tests de cet apprenant">${esc(r.nom)}</button>${r.code ? `<small class="code-apprenant">${esc(r.code)}</small>` : ''}`}</td>
       <td data-label="Module">${esc(labelCourt(r.module))}</td>
       <td data-label="Score" class="num"><strong>${esc(r.score)}</strong> / ${esc(r.total)} <span class="pct">(${pct} %)</span></td>
       <td data-label="Résultat">${badgeResultat(pct)}</td>
@@ -134,6 +142,109 @@ function afficherTableau(liste) {
     `;
     body.appendChild(tr);
   });
+}
+
+// ---------- Fiches apprenants ----------
+function formatJour(iso) {
+  if (!iso) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}
+
+function age(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if (!m) return null;
+  const auj = new Date();
+  let a = auj.getFullYear() - Number(m[1]);
+  if (auj.getMonth() + 1 < Number(m[2]) || (auj.getMonth() + 1 === Number(m[2]) && auj.getDate() < Number(m[3]))) a--;
+  return a;
+}
+
+function lienTel(tel) {
+  const num = String(tel || '').replace(/[^\d+]/g, '');
+  return tel ? `<a href="tel:${esc(num)}">${esc(tel)}</a>` : '';
+}
+function lienMail(mail) {
+  return mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : '';
+}
+
+function afficherVue(vue, charger = true) {
+  vueCourante = vue;
+  const res = vue === 'resultats';
+  $('view-resultats').classList.toggle('hidden', !res);
+  $('view-apprenants').classList.toggle('hidden', res);
+  [['tab-resultats', res], ['tab-apprenants', !res]].forEach(([id, actif]) => {
+    $(id).classList.toggle('active', actif);
+    $(id).setAttribute('aria-selected', String(actif));
+  });
+  $('export-btn').textContent = res ? '⬇️ Exporter les résultats (Excel)' : '⬇️ Exporter les fiches (Excel)';
+  if (charger) (res ? chargerResultats : chargerApprenants)();
+}
+
+async function chargerApprenants() {
+  const params = new URLSearchParams();
+  const q = $('filter-learner').value.trim();
+  if (q) params.set('q', q);
+  $('learners-message').textContent = 'Chargement…';
+  try {
+    const data = await appelAdmin(`/api/admin/apprenants?${params.toString()}`);
+    apprenantsCourants = Array.isArray(data.apprenants) ? data.apprenants : [];
+    afficherApprenants(apprenantsCourants);
+    $('stat-inscrits').textContent = apprenantsCourants.length;
+    $('learners-message').textContent = apprenantsCourants.length ? '' : 'Aucun apprenant trouvé.';
+  } catch (err) {
+    if (err.status === 401) { seDeconnecter(); $('login-error').textContent = "Session expirée : entrez à nouveau le code."; return; }
+    $('learners-message').textContent = '⚠️ ' + messageErreur(err);
+  }
+}
+
+function afficherApprenants(liste) {
+  const body = $('learners-body');
+  body.innerHTML = '';
+  liste.forEach((a, i) => {
+    const ageTxt = age(a.naissance);
+    const contact = [lienTel(a.telephone), lienMail(a.email)].filter(Boolean).join('<br>') || '<span class="muted">–</span>';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td data-label="Apprenant"><button type="button" class="link-btn" data-learner-index="${i}" title="Voir la fiche">${esc(a.prenom)} ${esc(String(a.nom || '').toUpperCase())}</button><small class="code-apprenant">${esc(a.code)}</small></td>
+      <td data-label="Naissance">${esc(formatJour(a.naissance))}${ageTxt !== null ? ` <span class="pct">(${ageTxt} ans)</span>` : ''}</td>
+      <td data-label="Contact" class="contact-cell">${contact}</td>
+      <td data-label="Inscrit le">${esc(formatJour(a.inscription))}</td>
+      <td data-label="Tests" class="num"><strong>${esc(a.nb_tests)}</strong></td>
+      <td data-label="Moyenne" class="num">${a.moyenne === null || a.moyenne === undefined ? '–' : `${esc(a.moyenne)} %`}</td>
+      <td class="row-action"><button type="button" class="btn-secondary" data-learner-index="${i}">Voir la fiche</button></td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+function ouvrirFiche(f) {
+  ficheOuverte = f;
+  $('fiche-title').textContent = `${f.prenom || ''} ${String(f.nom || '').toUpperCase()}`.trim() || 'Fiche apprenant';
+  const ageTxt = age(f.naissance);
+  const lignes = [
+    ['🔑 Code apprenant', `<strong class="code-fort">${esc(f.code)}</strong>`],
+    ['Prénom', esc(f.prenom)],
+    ['Nom', esc(String(f.nom || '').toUpperCase())],
+    ['Date de naissance', f.naissance ? `${esc(formatJour(f.naissance))}${ageTxt !== null ? ` (${ageTxt} ans)` : ''}` : '–'],
+    ['Téléphone', lienTel(f.telephone) || '–'],
+    ['E-mail', lienMail(f.email) || '–'],
+  ];
+  if (f.inscription) lignes.push(['Inscrit le', esc(formatJour(f.inscription))]);
+  if (f.nb_tests !== undefined) lignes.push(['Tests passés', esc(f.nb_tests)]);
+  if (f.moyenne !== undefined) lignes.push(['Score moyen', f.moyenne === null ? '–' : `${esc(f.moyenne)} %`]);
+  if (f.dernier_test) lignes.push(['Dernier test', formatDate(f.dernier_test)]);
+  $('fiche-content').innerHTML = lignes.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  const dlg = $('fiche-dialog');
+  if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+}
+
+function voirTestsDe(code) {
+  $('fiche-dialog').close();
+  $('filter-name').value = code;
+  $('filter-module').value = '';
+  $('filter-period').value = '0';
+  afficherVue('resultats');
 }
 
 // ---------- Détail ----------
@@ -171,22 +282,38 @@ function celluleCsv(v) {
 
 function exporterCsv() {
   if (!resultatsCourants.length) return;
-  const lignes = [['Date', 'Apprenant', 'Module', 'Score', 'Total', 'Pourcentage', 'Résultat']];
+  const lignes = [['Date', 'Apprenant', 'Code apprenant', 'Prénom', 'Nom', 'Date de naissance', 'Module', 'Score', 'Total', 'Pourcentage', 'Résultat']];
   resultatsCourants.forEach(r => {
     const pct = pourcentage(r);
     const d = new Date(r.date);
     lignes.push([
       isNaN(d) ? r.date : d.toLocaleString('fr-FR'),
-      r.nom, labelCourt(r.module), r.score, r.total, `${pct} %`,
+      r.nom, r.code || '', r.prenom || '', r.nom_famille || '', formatJour(r.naissance),
+      labelCourt(r.module), r.score, r.total, `${pct} %`,
       pct >= SEUIL_VALIDE ? 'Validé' : 'À renforcer'
     ]);
   });
+  telechargerCsv(lignes, 'resultats-apprenants');
+}
+
+function exporterApprenantsCsv() {
+  if (!apprenantsCourants.length) return;
+  const lignes = [['Code apprenant', 'Prénom', 'Nom', 'Date de naissance', 'Âge', 'Téléphone', 'E-mail', 'Inscrit le', 'Nombre de tests', 'Moyenne (%)', 'Dernier test']];
+  apprenantsCourants.forEach(a => {
+    lignes.push([a.code, a.prenom, a.nom, formatJour(a.naissance), age(a.naissance) ?? '',
+      a.telephone || '', a.email || '', formatJour(a.inscription), a.nb_tests,
+      a.moyenne ?? '', a.dernier_test ? formatJour(a.dernier_test) : '']);
+  });
+  telechargerCsv(lignes, 'fiches-apprenants');
+}
+
+function telechargerCsv(lignes, prefixe) {
   const csv = '﻿' + lignes.map(l => l.map(celluleCsv).join(';')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `resultats-apprenants-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `${prefixe}-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -223,8 +350,24 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('logout-btn').addEventListener('click', seDeconnecter);
-  $('refresh-btn').addEventListener('click', chargerResultats);
-  $('export-btn').addEventListener('click', exporterCsv);
+  $('refresh-btn').addEventListener('click', () => (vueCourante === 'resultats' ? chargerResultats : chargerApprenants)());
+  $('export-btn').addEventListener('click', () => (vueCourante === 'resultats' ? exporterCsv : exporterApprenantsCsv)());
+  $('tab-resultats').addEventListener('click', () => afficherVue('resultats'));
+  $('tab-apprenants').addEventListener('click', () => afficherVue('apprenants'));
+  let attenteFiche;
+  $('filter-learner').addEventListener('input', () => {
+    clearTimeout(attenteFiche);
+    attenteFiche = setTimeout(chargerApprenants, 350);
+  });
+  $('learners-body').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-learner-index]');
+    if (b) ouvrirFiche(apprenantsCourants[Number(b.dataset.learnerIndex)]);
+  });
+  $('fiche-close').addEventListener('click', () => $('fiche-dialog').close());
+  $('fiche-dialog').addEventListener('click', (e) => {
+    if (e.target === $('fiche-dialog')) $('fiche-dialog').close();
+  });
+  $('fiche-tests-btn').addEventListener('click', () => { if (ficheOuverte) voirTestsDe(ficheOuverte.code); });
   $('filter-module').addEventListener('change', chargerResultats);
   $('filter-period').addEventListener('change', chargerResultats);
 
@@ -237,6 +380,12 @@ document.addEventListener('DOMContentLoaded', () => {
   $('results-body').addEventListener('click', (e) => {
     const detail = e.target.closest('.detail-btn');
     if (detail) { ouvrirDetail(resultatsCourants[Number(detail.dataset.index)]); return; }
+    const fiche = e.target.closest('[data-fiche-index]');
+    if (fiche) {
+      const r = resultatsCourants[Number(fiche.dataset.ficheIndex)];
+      ouvrirFiche({ code: r.code, prenom: r.prenom, nom: r.nom_famille, naissance: r.naissance, telephone: r.telephone, email: r.email });
+      return;
+    }
     const nom = e.target.closest('[data-filter-name]');
     if (nom) { $('filter-name').value = nom.dataset.filterName; $('filter-period').value = '0'; chargerResultats(); }
   });

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Test de positionnement &amp; Intégration Civique - SIDJI Formation</title>
     <link rel="icon" type="image/png" href="logo.png">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#1d4ed8">
     <link rel="stylesheet" href="style.css">
     <script>
         // Applique le thème avant l'affichage (évite un flash de la mauvaise couleur)
@@ -46,13 +46,39 @@
             </div>
             <div class="card start-card">
                 <h2>Bienvenue</h2>
-                <p>Veuillez entrer votre prénom et nom pour accéder aux tests d'entraînement (10 questions par test).</p>
-                <div class="form-group" id="name-input-container">
-                    <input type="text" id="student-name" placeholder="Ex: Brandon Ouedraogo" maxlength="100" autocomplete="name" aria-label="Prénom et nom" required>
-                    <label for="student-code" class="code-label">Vous avez déjà un code apprenant (test passé sur un autre appareil) ? Entrez-le ici, sinon laissez vide :</label>
-                    <input type="text" id="student-code" placeholder="Ex : AB2C-D3EF (facultatif)" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                    <button id="start-btn" class="btn">Continuer</button>
+                <div class="mode-switch" role="tablist" aria-label="Accès à votre espace">
+                    <button type="button" class="mode-btn active" id="mode-new" role="tab" aria-selected="true" aria-controls="new-learner-form">✨ Première visite</button>
+                    <button type="button" class="mode-btn" id="mode-code" role="tab" aria-selected="false" aria-controls="code-form">🔑 J'ai déjà un code</button>
                 </div>
+
+                <form id="new-learner-form" class="learner-form" novalidate>
+                    <p class="form-intro">Remplissez vos informations pour créer votre espace et accéder aux tests d'entraînement (10 questions par test).</p>
+                    <div class="form-row">
+                        <label class="field"><span>Prénom <b class="req" aria-hidden="true">*</b></span>
+                            <input type="text" id="learner-prenom" maxlength="49" autocomplete="given-name" placeholder="Ex : Brandon" required></label>
+                        <label class="field"><span>Nom <b class="req" aria-hidden="true">*</b></span>
+                            <input type="text" id="learner-nom" maxlength="49" autocomplete="family-name" placeholder="Ex : Ouedraogo" required></label>
+                    </div>
+                    <label class="field"><span>Date de naissance <b class="req" aria-hidden="true">*</b></span>
+                        <input type="date" id="learner-naissance" min="1900-01-01" autocomplete="bday" required></label>
+                    <div class="form-row">
+                        <label class="field"><span>Téléphone <small>(facultatif)</small></span>
+                            <input type="tel" id="learner-tel" maxlength="20" autocomplete="tel" placeholder="Ex : 06 12 34 56 78"></label>
+                        <label class="field"><span>E-mail <small>(facultatif)</small></span>
+                            <input type="email" id="learner-email" maxlength="120" autocomplete="email" placeholder="Ex : prenom.nom@mail.fr"></label>
+                    </div>
+                    <p class="form-error" id="new-learner-error" role="alert"></p>
+                    <button type="submit" class="btn" id="new-learner-btn">Créer mon espace</button>
+                    <p class="privacy-note">🔒 Ces informations sont utilisées uniquement par SIDJI Formation pour le suivi de votre formation.</p>
+                </form>
+
+                <form id="code-form" class="learner-form hidden" novalidate>
+                    <p class="form-intro">Entrez le code apprenant reçu lors de votre première visite pour retrouver vos résultats.</p>
+                    <label class="field"><span>Code apprenant</span>
+                        <input type="text" id="student-code" class="code-input" placeholder="Ex : AB2C-D3EF" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+                    <p class="form-error" id="code-error" role="alert"></p>
+                    <button type="submit" class="btn" id="code-btn">Retrouver mon espace</button>
+                </form>
             </div>
         </div>
 
@@ -69,8 +95,8 @@
                     <h2>Bienvenue <span id="user-name-display"></span> 👋</h2>
                     <button id="change-user-btn" class="btn-secondary">Changer d'utilisateur</button>
                 </div>
-                <p class="user-code">🔑 Votre code apprenant : <strong id="user-code-display"></strong><br>
-                    <small>Notez-le : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.</small></p>
+                <p class="user-code" id="user-code-box">🔑 Votre code apprenant : <strong id="user-code-display"></strong><br>
+                    <small id="user-code-hint">Notez-le : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.</small></p>
 
                 <div id="history-section" class="history-card">
                     <h3>Vos récents résultats</h3>

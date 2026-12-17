@@ -878,3 +878,186 @@ a.icon-btn, a.topbar-brand { text-decoration: none; }
   .results-table .row-action::before { content: none; }
   .results-table .row-action .btn-secondary { width: 100%; }
 }
+
+
+/* =========================================================
+   8. Couleurs SIDJI Formation : rouge et bleu du logo
+   Le fond croise une bande rouge et une bande bleue en diagonale ;
+   au centre, les deux couleurs se mélangent.
+   ========================================================= */
+:root,
+[data-theme="dark"] {
+  --sidji-red: #e3262f;
+  --sidji-blue: #1f4fd1;
+  --accent: #1f4fd1;
+  --accent-hover: #1a3fa6;
+  --accent-text: #7aa2ff;
+  --focus: #7aa2ff;
+  --surface-glass: rgba(20, 24, 48, 0.80);
+  --topbar-bg: rgba(18, 20, 44, 0.82);
+  --fond-base: linear-gradient(115deg, #5e0b16 0%, #8f1220 22%, #3a1a5c 50%, #12348f 78%, #0b2366 100%);
+  --bande-rouge: rgba(239, 52, 64, 0.55);
+  --bande-bleue: rgba(54, 110, 255, 0.55);
+  --reflet: rgba(255, 255, 255, 0.10);
+}
+[data-theme="light"] {
+  --accent: #1f4fd1;
+  --accent-hover: #1a3fa6;
+  --accent-text: #1a44b8;
+  --focus: #1f4fd1;
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --topbar-bg: rgba(255, 255, 255, 0.85);
+  --fond-base: linear-gradient(115deg, #f9c9cd 0%, #fbdfe2 25%, #eee3f7 50%, #dbe6ff 75%, #c7d7ff 100%);
+  --bande-rouge: rgba(227, 38, 47, 0.28);
+  --bande-bleue: rgba(31, 79, 209, 0.28);
+  --reflet: rgba(255, 255, 255, 0.55);
+}
+
+body { background: transparent; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    /* reflet lumineux au point de croisement */
+    radial-gradient(ellipse 38% 30% at 50% 50%, var(--reflet), transparent 70%),
+    /* bande rouge : du haut à gauche vers le bas à droite */
+    linear-gradient(32deg, transparent 0 34%, var(--bande-rouge) 42% 58%, transparent 66% 100%),
+    /* bande bleue : du haut à droite vers le bas à gauche */
+    linear-gradient(-32deg, transparent 0 34%, var(--bande-bleue) 42% 58%, transparent 66% 100%),
+    /* fond : rouge à gauche, bleu à droite */
+    var(--fond-base);
+}
+
+/* Zone centrale : légèrement transparente pour laisser deviner le fond */
+.container {
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  position: relative;
+  overflow: hidden;
+}
+/* Liseré rouge → bleu en haut de la zone centrale */
+.container::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 5px;
+  background: linear-gradient(90deg, #e3262f, #7a3fd0 50%, #1f4fd1);
+}
+
+/* Bouton principal aux couleurs du logo */
+.btn {
+  background: linear-gradient(135deg, #e3262f 0%, #b3207a 48%, #1f4fd1 100%);
+  background-size: 160% 100%;
+  background-position: 0% 0%;
+  transition: background-position 0.35s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+.btn:hover {
+  background: linear-gradient(135deg, #e3262f 0%, #b3207a 48%, #1f4fd1 100%);
+  background-size: 160% 100%;
+  background-position: 100% 0%;
+  box-shadow: 0 4px 14px rgba(31, 79, 209, 0.35);
+}
+.btn:disabled { opacity: 0.65; cursor: wait; }
+
+/* --- Choix « Première visite / J'ai déjà un code » (et onglets admin) --- */
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  margin: 16px 0 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+}
+.mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  min-height: 44px;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.mode-btn:hover { background: var(--ghost-bg-hover); color: var(--text-strong); }
+.mode-btn.active {
+  background: linear-gradient(135deg, #e3262f, #1f4fd1);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(31, 79, 209, 0.3);
+}
+.mode-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.admin-tabs { max-width: 560px; margin: 0 0 18px; }
+
+/* --- Formulaire apprenant --- */
+.learner-form { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; text-align: left; }
+.learner-form .form-intro, .learner-form .privacy-note { text-align: center; }
+.form-intro { color: var(--text-soft); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > span { font-size: 0.9rem; font-weight: 600; color: var(--text-strong); }
+.field small { font-weight: 400; color: var(--muted); }
+.req { color: #e3262f; }
+.learner-form .form-error { margin-top: 0; min-height: 0; }
+.learner-form .form-error:empty { display: none; }
+.privacy-note { font-size: 0.85rem; color: var(--muted); text-align: center; }
+input[type="date"], input[type="tel"], input[type="email"] {
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  color: var(--text);
+  background-color: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.code-input { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* Code mis en avant juste après la création de l'espace */
+.user-code-new {
+  padding: 12px 16px;
+  margin: 0 0 1rem;
+  border-radius: 12px;
+  border: 2px dashed #e3262f;
+  background: linear-gradient(135deg, rgba(227, 38, 47, 0.10), rgba(31, 79, 209, 0.10));
+}
+.user-code-new strong { font-size: 1.35em; }
+
+/* --- Espace formateur : fiches --- */
+.filters-single { grid-template-columns: 1fr auto; align-items: end; }
+.filters-single .stat-tile { padding: 8px 16px; min-width: 190px; }
+.contact-cell a { color: var(--accent-text); word-break: break-all; }
+.muted { color: var(--muted); }
+.fiche-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+.fiche-grid > div {
+  background: var(--surface-2);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.fiche-grid dt { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.fiche-grid dd { margin: 2px 0 0; color: var(--text-strong); word-break: break-word; }
+.fiche-grid dd a { color: var(--accent-text); }
+.code-fort { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.1em; font-size: 1.15em; }
+.fiche-actions { display: flex; justify-content: flex-end; }
+
+@media (max-width: 600px) {
+  .form-row { grid-template-columns: 1fr; }
+  .fiche-grid { grid-template-columns: 1fr; }
+  .filters-single { grid-template-columns: 1fr; }
+  .fiche-actions .btn { width: 100%; }
+  .mode-btn { padding: 10px 6px; font-size: 0.92rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn:hover { transition: none; }
+}

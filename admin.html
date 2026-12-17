@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <title>Espace formateur – Résultats des apprenants – SIDJI Formation</title>
     <link rel="icon" type="image/png" href="logo.png">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#1d4ed8">
     <link rel="stylesheet" href="style.css">
     <script>
         (function () {
@@ -53,14 +53,20 @@
         <!-- Tableau de bord -->
         <section id="dashboard" class="hidden" aria-labelledby="dash-title">
             <div class="admin-head">
-                <h1 id="dash-title" class="admin-title">Résultats des apprenants</h1>
+                <h1 id="dash-title" class="admin-title">Espace formateur</h1>
                 <div class="admin-head-actions">
                     <button type="button" class="btn-secondary" id="refresh-btn">🔄 Actualiser</button>
-                    <button type="button" class="btn" id="export-btn">⬇️ Exporter (Excel / CSV)</button>
+                    <button type="button" class="btn" id="export-btn">⬇️ Exporter les résultats (Excel)</button>
                     <button type="button" class="btn-secondary" id="logout-btn">Se déconnecter</button>
                 </div>
             </div>
 
+            <div class="mode-switch admin-tabs" role="tablist" aria-label="Vue">
+                <button type="button" class="mode-btn active" id="tab-resultats" role="tab" aria-selected="true" aria-controls="view-resultats">📊 Résultats des tests</button>
+                <button type="button" class="mode-btn" id="tab-apprenants" role="tab" aria-selected="false" aria-controls="view-apprenants">👥 Fiches apprenants</button>
+            </div>
+
+            <div id="view-resultats">
             <!-- Filtres -->
             <div class="filters" role="search">
                 <label class="filter">
@@ -108,6 +114,35 @@
                     <tbody id="results-body"></tbody>
                 </table>
             </div>
+            </div>
+
+            <!-- Fiches apprenants -->
+            <div id="view-apprenants" class="hidden">
+                <div class="filters filters-single" role="search">
+                    <label class="filter">
+                        <span>Rechercher un apprenant</span>
+                        <input type="text" id="filter-learner" placeholder="Nom, prénom, code, téléphone ou e-mail…">
+                    </label>
+                    <div class="stat-tile"><span class="stat-label">Apprenants inscrits</span><span class="stat-value" id="stat-inscrits">–</span></div>
+                </div>
+                <p id="learners-message" class="dash-message" role="status"></p>
+                <div class="table-wrap">
+                    <table class="results-table learners-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Apprenant</th>
+                                <th scope="col">Date de naissance</th>
+                                <th scope="col">Contact</th>
+                                <th scope="col">Inscrit le</th>
+                                <th scope="col" class="num">Tests</th>
+                                <th scope="col" class="num">Moyenne</th>
+                                <th scope="col"><span class="sr-only">Fiche</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="learners-body"></tbody>
+                    </table>
+                </div>
+            </div>
         </section>
     </main>
 
@@ -119,6 +154,18 @@
         </div>
         <p id="detail-summary" class="detail-summary"></p>
         <div id="detail-list"></div>
+    </dialog>
+
+    <!-- Fiche d'un apprenant -->
+    <dialog id="fiche-dialog" class="detail-dialog" aria-labelledby="fiche-title">
+        <div class="detail-head">
+            <h2 id="fiche-title">Fiche apprenant</h2>
+            <button type="button" class="icon-btn" id="fiche-close" aria-label="Fermer">✕</button>
+        </div>
+        <dl id="fiche-content" class="fiche-grid"></dl>
+        <div class="fiche-actions">
+            <button type="button" class="btn" id="fiche-tests-btn">📊 Voir tous ses tests</button>
+        </div>
     </dialog>
 
     <script src="common.js"></script>

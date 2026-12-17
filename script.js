@@ -370,6 +370,23 @@ async function creerEspace(e) {
     erreur.textContent = 'Merci de remplir votre prénom, votre nom et votre date de naissance.';
     return;
   }
+  // Téléphone : vérifié selon le pays choisi
+  const tel = verifierTelephone(true);
+  if (!tel.ok) {
+    erreur.textContent = `⚠️ ${tel.message}`;
+    document.getElementById('learner-tel')?.focus();
+    return;
+  }
+  donnees.telephone = tel.vide ? '' : tel.numero;
+  donnees.telephone_pays = tel.pays || document.getElementById('learner-tel-pays')?.value || 'FR';
+  // E-mail : doit avoir été vérifié (si la vérification est activée)
+  const emailSaisi = donnees.email.toLowerCase();
+  if (emailSaisi && etatEmail.preuve && etatEmail.email === emailSaisi) {
+    donnees.preuve_email = etatEmail.preuve;
+  } else if (emailSaisi && verifActive()) {
+    erreur.textContent = '⚠️ Merci de vérifier votre adresse e-mail (bouton Google ou code par e-mail), ou laissez la case vide.';
+    return;
+  }
   bouton.disabled = true;
   bouton.textContent = 'Création de votre espace…';
   try {
@@ -421,6 +438,361 @@ async function retrouverEspace(e) {
   }
 }
 
+// ---------- Téléphone : indicatif du pays + vérification du numéro ----------
+// (vérification faite avec telephone.min.js ; le serveur revérifie de toute façon)
+const PAYS_FREQUENTS = ['FR', 'BF', 'CI', 'SN', 'ML', 'CM', 'GN', 'MA', 'DZ', 'TN', 'CD', 'CG', 'BJ', 'TG',
+  'NE', 'MR', 'MG', 'KM', 'GA', 'TD', 'CF', 'HT', 'BE', 'CH', 'LU', 'GB', 'ES', 'IT', 'PT', 'DE'];
+
+function drapeau(pays) {
+  return /^[A-Z]{2}$/.test(pays || '') ? String.fromCodePoint(...[...pays].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '';
+}
+
+function remplirListePays() {
+  const select = document.getElementById('learner-tel-pays');
+  const T = window.Telephone;
+  if (!select || !T) return;
+  let noms = null;
+  try { noms = new Intl.DisplayNames(['fr'], { type: 'region' }); } catch (e) {}
+  const nom = (p) => { try { return (noms && noms.of(p)) || p; } catch (e) { return p; } };
+  const option = (p) => {
+    const o = document.createElement('option');
+    o.value = p;
+    o.textContent = `${drapeau(p)} ${nom(p)} (+${T.getCountryCallingCode(p)})`;
+    return o;
+  };
+  const tous = T.getCountries();
+  const frequents = document.createElement('optgroup');
+  frequents.label = 'Pays les plus courants';
+  PAYS_FREQUENTS.filter(p => tous.includes(p)).forEach(p => frequents.appendChild(option(p)));
+  const autres = document.createElement('optgroup');
+  autres.label = 'Tous les pays (ordre alphabétique)';
+  tous.slice().sort((a, b) => nom(a).localeCompare(nom(b), 'fr')).forEach(p => autres.appendChild(option(p)));
+  select.innerHTML = '';
+  select.append(frequents, autres);
+  select.value = 'FR';
+  majExempleTelephone();
+}
+
+function majExempleTelephone() {
+  const T = window.Telephone;
+  const pays = document.getElementById('learner-tel-pays')?.value;
+  const input = document.getElementById('learner-tel');
+  const ex = T && pays ? T.exemple(pays) : null;
+  if (input) input.placeholder = ex ? `Ex : ${ex.formatNational()}` : 'Votre numéro';
+}
+
+// afficherErreur = false pendant la saisie (on ne gronde pas avant la fin), true à la validation
+function verifierTelephone(afficherErreur) {
+  const input = document.getElementById('learner-tel');
+  const select = document.getElementById('learner-tel-pays');
+  const aide = document.getElementById('tel-aide');
+  const T = window.Telephone;
+  const valeur = (input?.value || '').trim();
+  const pays = select?.value || 'FR';
+  const ecrire = (texte, classe) => {
+    if (!aide) return;
+    aide.textContent = texte;
+    aide.className = `field-help${classe ? ' ' + classe : ''}`;
+  };
+  if (!valeur) {
+    ecrire('', '');
+    input?.removeAttribute('aria-invalid');
+    return { ok: true, vide: true, pays };
+  }
+  const exemple = () => {
+    const ex = T ? T.exemple(pays) : null;
+    return ex ? ` Exemple pour ce pays : ${ex.formatNational()}` : '';
+  };
+  let message = '';
+  if (/[^\d\s.\-()+]/.test(valeur) || /\+/.test(valeur.slice(1))) {
+    message = 'Le numéro ne doit contenir que des chiffres.';
+  } else if (!T) {
+    return { ok: true, numero: valeur, pays }; // bibliothèque indisponible : le serveur vérifiera
+  } else {
+    const longueur = T.validatePhoneNumberLength(valeur, pays);
+    const lu = T.parsePhoneNumberFromString(valeur, pays);
+    if (longueur === 'TOO_SHORT') message = 'Il manque des chiffres.' + exemple();
+    else if (longueur === 'TOO_LONG') message = 'Il y a trop de chiffres.' + exemple();
+    else if (!lu || !lu.isValid() || (lu.country && lu.country !== pays)) message = 'Ce numéro n’est pas valide pour le pays choisi.' + exemple();
+    else {
+      ecrire(`✅ Numéro valide : ${lu.formatInternational()}`, 'ok');
+      input.removeAttribute('aria-invalid');
+      return { ok: true, numero: lu.number, pays };
+    }
+  }
+  if (afficherErreur) {
+    ecrire(`❌ ${message}`, 'ko');
+    input.setAttribute('aria-invalid', 'true');
+  } else {
+    ecrire('', '');
+    input.removeAttribute('aria-invalid');
+  }
+  return { ok: false, message };
+}
+
+// ---------- Vérification de l'adresse e-mail (Google ou code à 6 chiffres) ----------
+let configVerif = { google: '', codeEmail: false };
+const etatEmail = { email: '', preuve: '', methode: '' };
+let googlePret = false;
+const boutonsGoogleAffiches = new Set();
+
+function verifActive() {
+  return Boolean(configVerif.google || configVerif.codeEmail);
+}
+
+async function appelJson(chemin, corps) {
+  const response = await fetch(`${API_URL}${chemin}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps)
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
+}
+
+function ecrireMessage(prefixe, texte, classe) {
+  const el = document.getElementById(`msg-${prefixe}`);
+  if (!el) return;
+  el.textContent = texte;
+  el.className = `field-help${classe ? ' ' + classe : ''}`;
+}
+
+// Affiche le bouton Google dans un bloc, une seule fois, quand le bloc devient visible
+function afficherBoutonGoogle(id) {
+  const el = document.getElementById(id);
+  if (!el || !googlePret || boutonsGoogleAffiches.has(id) || !configVerif.google) return;
+  try {
+    window.google.accounts.id.renderButton(el, {
+      theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', locale: 'fr', width: 260
+    });
+    boutonsGoogleAffiches.add(id);
+  } catch (e) { console.error('Bouton Google :', e); }
+}
+
+function chargerGoogle() {
+  if (!configVerif.google || document.getElementById('gsi-script')) return;
+  const s = document.createElement('script');
+  s.id = 'gsi-script';
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.async = true;
+  s.onload = () => {
+    try {
+      window.google.accounts.id.initialize({
+        client_id: configVerif.google,
+        callback: reponseGoogle,
+        ux_mode: 'popup',
+        auto_select: false,
+        cancel_on_tap_outside: true
+      });
+      googlePret = true;
+      majBlocEmail();
+      majBlocCodeOublie();
+    } catch (e) { console.error('Google :', e); }
+  };
+  document.head.appendChild(s);
+}
+
+async function reponseGoogle(reponse) {
+  const nouveau = !document.getElementById('new-learner-form')?.classList.contains('hidden');
+  const prefixe = nouveau ? 'new' : 'lost';
+  ecrireMessage(prefixe, 'Vérification avec Google…', '');
+  try {
+    const { ok, data } = await appelJson('/api/verif/google', { credential: reponse && reponse.credential });
+    if (!ok) { ecrireMessage(prefixe, `❌ ${data.error || 'Connexion Google impossible'}.`, 'ko'); return; }
+    if (nouveau) {
+      const input = document.getElementById('learner-email');
+      if (input) input.value = data.email;
+      emailVerifie(data);
+    } else {
+      ecrireMessage(prefixe, '', '');
+      await retrouverParEmail(data.preuve);
+    }
+  } catch (e) {
+    ecrireMessage(prefixe, `❌ ${MSG_SERVEUR}`, 'ko');
+  }
+}
+
+function emailVerifie(data) {
+  etatEmail.email = data.email;
+  etatEmail.preuve = data.preuve;
+  etatEmail.methode = data.methode;
+  ecrireMessage('new', '', '');
+  document.getElementById('coderow-new')?.classList.add('hidden');
+  const erreurForm = document.getElementById('new-learner-error');
+  if (erreurForm) erreurForm.textContent = '';
+  majBlocEmail();
+}
+
+// Met à jour l'affichage autour du champ e-mail (première visite)
+function majBlocEmail() {
+  const input = document.getElementById('learner-email');
+  if (!input) return;
+  const email = input.value.trim().toLowerCase();
+  const verifie = Boolean(etatEmail.preuve && etatEmail.email === email);
+  const ok = document.getElementById('ok-new');
+  if (ok) {
+    ok.textContent = verifie ? `✅ Adresse vérifiée${etatEmail.methode === 'google' ? ' avec Google' : ' par code'}` : '';
+    ok.classList.toggle('hidden', !verifie);
+  }
+  input.readOnly = verifie;
+  document.getElementById('email-modifier')?.classList.toggle('hidden', !verifie);
+  const boite = document.getElementById('verif-new');
+  const afficher = !verifie && verifActive();
+  boite?.classList.toggle('hidden', !afficher);
+  document.getElementById('google-new')?.classList.toggle('hidden', !configVerif.google);
+  document.getElementById('send-new')?.classList.toggle('hidden', !configVerif.codeEmail);
+  if (afficher) afficherBoutonGoogle('google-new');
+}
+
+function majBlocCodeOublie() {
+  const boite = document.getElementById('lost-box');
+  if (!boite) return;
+  boite.classList.toggle('hidden', !verifActive());
+  document.getElementById('google-lost')?.classList.toggle('hidden', !configVerif.google);
+  document.getElementById('lost-email-row')?.classList.toggle('hidden', !configVerif.codeEmail);
+  if (verifActive() && !document.getElementById('code-form')?.classList.contains('hidden')) afficherBoutonGoogle('google-lost');
+}
+
+const attenteRenvoi = {};
+async function demanderCode(prefixe, email) {
+  const bouton = document.getElementById(`send-${prefixe}`);
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    ecrireMessage(prefixe, '❌ Entrez d’abord une adresse e-mail valide.', 'ko');
+    return;
+  }
+  if (attenteRenvoi[prefixe]) return;
+  bouton.disabled = true;
+  ecrireMessage(prefixe, 'Envoi du code…', '');
+  try {
+    const { ok, data } = await appelJson('/api/verif/email/envoyer', { email });
+    if (!ok) { ecrireMessage(prefixe, `❌ ${data.error || 'Envoi impossible'}.`, 'ko'); bouton.disabled = false; return; }
+    ecrireMessage(prefixe, `📧 Code envoyé à ${email}. Regardez aussi dans les courriers indésirables (spams).`, 'ok');
+    document.getElementById(`coderow-${prefixe}`)?.classList.remove('hidden');
+    document.getElementById(`code-${prefixe}`)?.focus();
+    // On peut redemander un code après 60 secondes
+    const texte = bouton.textContent;
+    let reste = 60;
+    attenteRenvoi[prefixe] = setInterval(() => {
+      reste -= 1;
+      bouton.textContent = `Renvoyer (${reste} s)`;
+      if (reste <= 0) {
+        clearInterval(attenteRenvoi[prefixe]);
+        attenteRenvoi[prefixe] = null;
+        bouton.textContent = texte.replace(/^📧 Recevoir/, '📧 Renvoyer');
+        bouton.disabled = false;
+      }
+    }, 1000);
+  } catch (e) {
+    ecrireMessage(prefixe, `❌ ${MSG_SERVEUR}`, 'ko');
+    bouton.disabled = false;
+  }
+}
+
+async function validerCode(prefixe, email) {
+  const champ = document.getElementById(`code-${prefixe}`);
+  const code = (champ?.value || '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code)) {
+    ecrireMessage(prefixe, '❌ Le code contient 6 chiffres.', 'ko');
+    return null;
+  }
+  const bouton = document.getElementById(`valider-${prefixe}`);
+  bouton.disabled = true;
+  try {
+    const { ok, data } = await appelJson('/api/verif/email/valider', { email, code });
+    if (!ok) { ecrireMessage(prefixe, `❌ ${data.error || 'Code refusé'}.`, 'ko'); return null; }
+    if (champ) champ.value = '';
+    return data;
+  } catch (e) {
+    ecrireMessage(prefixe, `❌ ${MSG_SERVEUR}`, 'ko');
+    return null;
+  } finally {
+    bouton.disabled = false;
+  }
+}
+
+// Code oublié : retrouve le ou les espaces liés à l'adresse vérifiée
+async function retrouverParEmail(preuve) {
+  const choix = document.getElementById('lost-choix');
+  if (choix) choix.innerHTML = '';
+  try {
+    const { ok, data } = await appelJson('/api/apprenants/retrouver', { preuve });
+    if (!ok) { ecrireMessage('lost', `❌ ${data.error || 'Aucun espace trouvé'}.`, 'ko'); return; }
+    const liste = Array.isArray(data.apprenants) ? data.apprenants : [];
+    if (liste.length === 1) {
+      ouvrirEspace(`${liste[0].prenom} ${liste[0].nom}`, normaliserCode(liste[0].code), false);
+      return;
+    }
+    ecrireMessage('lost', 'Plusieurs espaces sont liés à cette adresse. Choisissez le vôtre :', 'ok');
+    liste.forEach(a => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn-secondary';
+      b.textContent = `${a.prenom} ${String(a.nom || '').toUpperCase()} — code ${a.code}`;
+      b.addEventListener('click', () => ouvrirEspace(`${a.prenom} ${a.nom}`, normaliserCode(a.code), false));
+      choix?.appendChild(b);
+    });
+  } catch (e) {
+    ecrireMessage('lost', `❌ ${MSG_SERVEUR}`, 'ko');
+  }
+}
+
+async function chargerConfigVerif() {
+  try {
+    const response = await fetch(`${API_URL}/api/config`);
+    if (!response.ok) return;
+    const data = await response.json();
+    configVerif = {
+      google: typeof data.google_client_id === 'string' ? data.google_client_id : '',
+      codeEmail: data.code_email === true
+    };
+  } catch (e) {
+    return; // serveur injoignable : les vérifications restent masquées
+  }
+  chargerGoogle();
+  majBlocEmail();
+  majBlocCodeOublie();
+}
+
+function brancherVerifications() {
+  remplirListePays();
+  const tel = document.getElementById('learner-tel');
+  const pays = document.getElementById('learner-tel-pays');
+  tel?.addEventListener('input', () => verifierTelephone(tel.dataset.touche === '1'));
+  tel?.addEventListener('blur', () => { if (tel.value.trim()) { tel.dataset.touche = '1'; verifierTelephone(true); } });
+  pays?.addEventListener('change', () => { majExempleTelephone(); verifierTelephone(Boolean(tel?.value.trim())); });
+
+  const email = document.getElementById('learner-email');
+  email?.addEventListener('input', majBlocEmail);
+  document.getElementById('email-modifier')?.addEventListener('click', () => {
+    etatEmail.email = ''; etatEmail.preuve = ''; etatEmail.methode = '';
+    majBlocEmail();
+    email?.focus();
+  });
+  document.getElementById('send-new')?.addEventListener('click', () => demanderCode('new', (email?.value || '').trim().toLowerCase()));
+  document.getElementById('valider-new')?.addEventListener('click', async () => {
+    const data = await validerCode('new', (email?.value || '').trim().toLowerCase());
+    if (data) emailVerifie(data);
+  });
+
+  const emailPerdu = document.getElementById('lost-email');
+  document.getElementById('send-lost')?.addEventListener('click', () => demanderCode('lost', (emailPerdu?.value || '').trim().toLowerCase()));
+  document.getElementById('valider-lost')?.addEventListener('click', async () => {
+    const data = await validerCode('lost', (emailPerdu?.value || '').trim().toLowerCase());
+    if (data) { ecrireMessage('lost', '', ''); await retrouverParEmail(data.preuve); }
+  });
+
+  // La touche Entrée dans ces petits champs ne doit pas envoyer tout le formulaire
+  [['code-new', 'valider-new'], ['code-lost', 'valider-lost'], ['lost-email', 'send-lost']].forEach(([champ, bouton]) => {
+    document.getElementById(champ)?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); document.getElementById(bouton)?.click(); }
+    });
+  });
+  document.getElementById('mode-code')?.addEventListener('click', majBlocCodeOublie);
+  document.getElementById('mode-new')?.addEventListener('click', majBlocEmail);
+
+  chargerConfigVerif();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   let savedUser = null, savedCode = '';
   try {
@@ -442,6 +814,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('code-form')?.addEventListener('submit', retrouverEspace);
   const naissance = document.getElementById('learner-naissance');
   if (naissance) naissance.max = new Date().toISOString().slice(0, 10);
+  brancherVerifications();
 
   // Lecture à voix haute
   const listenBtn = document.getElementById('listen-btn');

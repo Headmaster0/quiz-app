@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import hmac
 import json
 import os
@@ -10,6 +12,23 @@ from datetime import date, datetime, timedelta
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import mysql.connector
+
+# Bibliotheques facultatives : si l'une manque, la fonction correspondante est
+# simplement desactivee (le reste du site continue de marcher).
+try:
+    import phonenumbers
+except ImportError:  # pragma: no cover
+    phonenumbers = None
+try:
+    import requests
+except ImportError:  # pragma: no cover
+    requests = None
+try:
+    from google.oauth2 import id_token as google_id_token
+    from google.auth.transport import requests as google_requests
+except ImportError:  # pragma: no cover
+    google_id_token = None
+    google_requests = None
 
 app = Flask(__name__)
 
@@ -125,6 +144,110 @@ def reponses_valides(reponses):
 # Code d'acces a l'interface admin (admin.html) : variable d'environnement ADMIN_CODE
 ADMIN_CODE = os.environ.get("ADMIN_CODE", "")
 
+# --- Verification de l'adresse e-mail (Google ou code a 6 chiffres) ---
+# Tout est DESACTIVE tant que les variables ne sont pas remplies sur Render.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
+BREVO_EXPEDITEUR = os.environ.get("BREVO_EXPEDITEUR", "").strip().lower()
+BREVO_NOM_EXPEDITEUR = os.environ.get("BREVO_NOM_EXPEDITEUR", "SIDJI Formation").strip()[:60]
+EMAILS_MAX_PAR_JOUR = 250  # l'offre gratuite de Brevo autorise 300 e-mails par jour
+
+# Cle secrete servant a signer les « preuves » de verification.
+# VERIF_SECRET si elle existe, sinon derivee des secrets deja presents sur Render.
+_graine = os.environ.get("VERIF_SECRET", "") or (ADMIN_CODE + "|" + (os.environ.get("DB_PASSWORD") or ""))
+SECRET_PRET = len(_graine) >= 16
+_SECRET_VERIF = hashlib.sha256(("quiz-verif|" + _graine).encode()).digest()
+DUREE_PREUVE = 30 * 60  # une adresse verifiee reste valable 30 minutes pour finir l'inscription
+
+GOOGLE_ACTIF = bool(GOOGLE_CLIENT_ID and google_id_token and requests and SECRET_PRET)
+EMAIL_ACTIF = bool(BREVO_API_KEY and BREVO_EXPEDITEUR and requests and SECRET_PRET)
+_google_transport = google_requests.Request() if GOOGLE_ACTIF else None
+CODE_VERIF_RE = re.compile(r"^\d{6}$")
+
+
+def creer_preuve(email, methode):
+    """Jeton signe qui dit : cette adresse a ete verifiee, par telle methode, jusqu'a telle heure."""
+    charge = json.dumps({"e": email, "m": methode, "x": int(time.time()) + DUREE_PREUVE},
+                        separators=(",", ":")).encode()
+    corps = base64.urlsafe_b64encode(charge).decode().rstrip("=")
+    signature = hmac.new(_SECRET_VERIF, corps.encode(), hashlib.sha256).hexdigest()
+    return f"{corps}.{signature}"
+
+
+def lire_preuve(jeton):
+    """Renvoie {"e": email, "m": methode} si le jeton est authentique et pas expire, sinon None."""
+    if not SECRET_PRET or not isinstance(jeton, str) or len(jeton) > 600 or jeton.count(".") != 1:
+        return None
+    corps, signature = jeton.split(".")
+    attendu = hmac.new(_SECRET_VERIF, corps.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, attendu):
+        return None
+    try:
+        charge = json.loads(base64.urlsafe_b64decode(corps + "=" * (-len(corps) % 4)))
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(charge, dict) or not isinstance(charge.get("x"), int) or charge["x"] < time.time():
+        return None
+    if not isinstance(charge.get("e"), str) or charge.get("m") not in ("google", "code"):
+        return None
+    return charge
+
+
+def hash_code(email, code):
+    return hmac.new(_SECRET_VERIF, f"{email}|{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def email_valide(valeur):
+    if not isinstance(valeur, str):
+        return None
+    email = valeur.strip().lower()
+    if not email or len(email) > MAX_EMAIL or not EMAIL_RE.match(email):
+        return None
+    return email
+
+
+def adresse_ip():
+    # Render place l'adresse du visiteur en premier dans X-Forwarded-For
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    return ip[:45] or None
+
+
+MESSAGES_TELEPHONE = {
+    "trop_court": "Numéro de téléphone trop court pour ce pays",
+    "trop_long": "Numéro de téléphone trop long pour ce pays",
+    "invalide": "Numéro de téléphone invalide pour ce pays",
+    "pays": "Indicatif de pays inconnu",
+}
+
+
+def telephone_valide(numero, pays):
+    """Verifie le numero selon le pays choisi.
+    Renvoie (numero au format international +33..., code pays) ou (None, cle d'erreur)."""
+    if not isinstance(numero, str) or not isinstance(pays, str):
+        return None, "invalide"
+    numero = numero.strip()
+    pays = pays.strip().upper()
+    # Chiffres, espaces, points, tirets, parentheses et « + » au debut uniquement : pas de lettres
+    if not numero or len(numero) > 30 or not re.fullmatch(r"\+?[0-9 .()\-]+", numero):
+        return None, "invalide"
+    if phonenumbers is None:
+        # Secours si la bibliotheque manque : controle simple du format
+        return (numero, pays or None) if sum(c.isdigit() for c in numero) >= 6 else (None, "trop_court")
+    if pays not in phonenumbers.SUPPORTED_REGIONS:
+        return None, "pays"
+    try:
+        lu = phonenumbers.parse(numero, pays)
+    except phonenumbers.NumberParseException:
+        return None, "invalide"
+    raison = phonenumbers.is_possible_number_with_reason(lu)
+    if raison == phonenumbers.ValidationResult.TOO_SHORT:
+        return None, "trop_court"
+    if raison == phonenumbers.ValidationResult.TOO_LONG:
+        return None, "trop_long"
+    if not phonenumbers.is_valid_number_for_region(lu, pays):
+        return None, "invalide"
+    return phonenumbers.format_number(lu, phonenumbers.PhoneNumberFormat.E164), pays
+
 
 def get_connection():
     missing = [k for k, v in db_config.items() if not v]
@@ -146,12 +269,55 @@ SQL_TABLE_APPRENANTS = """
         nom VARCHAR(49) NOT NULL,
         date_naissance DATE NOT NULL,
         telephone VARCHAR(20) NULL,
+        telephone_pays CHAR(2) NULL,
         email VARCHAR(120) NULL,
+        email_verifie TINYINT(1) NOT NULL DEFAULT 0,
+        email_methode VARCHAR(10) NULL,
         date_inscription DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (code_apprenant),
-        KEY idx_apprenants_nom (nom)
+        KEY idx_apprenants_nom (nom),
+        KEY idx_apprenants_email (email)
     ) DEFAULT CHARSET=utf8mb4
 """
+SQL_TABLE_VERIFICATIONS = """
+    CREATE TABLE IF NOT EXISTS verifications_email (
+        id INT NOT NULL AUTO_INCREMENT,
+        email VARCHAR(120) NOT NULL,
+        code_hash CHAR(64) NOT NULL,
+        ip VARCHAR(45) NULL,
+        tentatives TINYINT NOT NULL DEFAULT 0,
+        utilise TINYINT(1) NOT NULL DEFAULT 0,
+        cree_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expire_le DATETIME NOT NULL,
+        PRIMARY KEY (id),
+        KEY idx_verif_email (email),
+        KEY idx_verif_date (cree_le)
+    ) DEFAULT CHARSET=utf8mb4
+"""
+# Colonnes ajoutees apres coup a la table apprenants (si elle existait deja)
+COLONNES_AJOUTEES = [
+    ("telephone_pays", "ADD COLUMN telephone_pays CHAR(2) NULL AFTER telephone"),
+    ("email_verifie", "ADD COLUMN email_verifie TINYINT(1) NOT NULL DEFAULT 0 AFTER email"),
+    ("email_methode", "ADD COLUMN email_methode VARCHAR(10) NULL AFTER email_verifie"),
+]
+
+
+def colonne_existe(cursor, table, colonne):
+    cursor.execute(
+        "SELECT 1 FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s",
+        (table, colonne),
+    )
+    return cursor.fetchone() is not None
+
+
+def index_existe(cursor, table, index):
+    cursor.execute(
+        "SELECT 1 FROM information_schema.STATISTICS "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = %s",
+        (table, index),
+    )
+    return cursor.fetchone() is not None
 _base_prete = False
 _dernier_essai = 0.0
 _verrou_base = threading.Lock()
@@ -168,6 +334,12 @@ def preparer_base(conn):
         try:
             cursor = conn.cursor(buffered=True)
             cursor.execute(SQL_TABLE_APPRENANTS)
+            cursor.execute(SQL_TABLE_VERIFICATIONS)
+            for colonne, ordre in COLONNES_AJOUTEES:
+                if not colonne_existe(cursor, "apprenants", colonne):
+                    cursor.execute(f"ALTER TABLE apprenants {ordre}")
+            if not index_existe(cursor, "apprenants", "idx_apprenants_email"):
+                cursor.execute("ALTER TABLE apprenants ADD INDEX idx_apprenants_email (email)")
             cursor.execute(
                 "SELECT CHARACTER_SET_NAME FROM information_schema.COLUMNS "
                 "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resultats_apprenants' "
@@ -313,7 +485,9 @@ def creer_apprenant():
     nom = texte_valide(data.get("nom"), MAX_NOM_FAMILLE)
     naissance = date_naissance_valide(data.get("date_naissance"))
     telephone = data.get("telephone") or ""
+    telephone_pays = data.get("telephone_pays") or "FR"
     email = data.get("email") or ""
+    preuve_email = data.get("preuve_email")
 
     if prenom is None:
         return jsonify({"error": "Prénom invalide"}), 400
@@ -321,12 +495,26 @@ def creer_apprenant():
         return jsonify({"error": "Nom invalide"}), 400
     if naissance is None:
         return jsonify({"error": "Date de naissance invalide"}), 400
-    if not isinstance(telephone, str) or not isinstance(email, str):
+    if not isinstance(telephone, str) or not isinstance(email, str) or not isinstance(telephone_pays, str):
         return jsonify({"error": "Coordonnées invalides"}), 400
     telephone = telephone.strip()
+    pays_tel = None
+    if telephone:
+        telephone, pays_tel = telephone_valide(telephone, telephone_pays)
+        if telephone is None:
+            return jsonify({"error": MESSAGES_TELEPHONE.get(pays_tel, "Numéro de téléphone invalide")}), 400
+
     email = email.strip().lower()
-    if telephone and (not TELEPHONE_RE.match(telephone) or sum(c.isdigit() for c in telephone) < 6):
-        return jsonify({"error": "Numéro de téléphone invalide"}), 400
+    email_verifie, email_methode = 0, None
+    if preuve_email:
+        preuve = lire_preuve(preuve_email)
+        if preuve is None:
+            return jsonify({"error": "La vérification de l'e-mail a expiré : vérifiez-le à nouveau"}), 400
+        if email and email != preuve["e"]:
+            return jsonify({"error": "L'adresse e-mail ne correspond pas à celle vérifiée"}), 400
+        email, email_verifie, email_methode = preuve["e"], 1, preuve["m"]
+    elif email and (GOOGLE_ACTIF or EMAIL_ACTIF):
+        return jsonify({"error": "Merci de vérifier votre adresse e-mail (ou laissez la case vide)"}), 400
     if email and (len(email) > MAX_EMAIL or not EMAIL_RE.match(email)):
         return jsonify({"error": "Adresse e-mail invalide"}), 400
 
@@ -338,9 +526,11 @@ def creer_apprenant():
             code = generer_code()
             try:
                 cursor.execute(
-                    "INSERT INTO apprenants (code_apprenant, prenom, nom, date_naissance, telephone, email) "
-                    "VALUES (%s, %s, %s, %s, %s, %s)",
-                    (code, prenom, nom, naissance, telephone or None, email or None),
+                    "INSERT INTO apprenants (code_apprenant, prenom, nom, date_naissance, telephone, "
+                    "telephone_pays, email, email_verifie, email_methode) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (code, prenom, nom, naissance, telephone or None, pays_tel if telephone else None,
+                     email or None, email_verifie if email else 0, email_methode if email else None),
                 )
                 conn.commit()
                 cursor.close()
@@ -379,6 +569,206 @@ def retrouver_apprenant(code):
     finally:
         if conn is not None and conn.is_connected():
             conn.close()
+
+
+# =====================================================================
+# Verification de l'adresse e-mail
+# =====================================================================
+@app.route("/api/config", methods=["GET"])
+def config_publique():
+    """Dit au site quelles verifications sont activees (rien de secret ici)."""
+    return jsonify({
+        "google_client_id": GOOGLE_CLIENT_ID if GOOGLE_ACTIF else "",
+        "code_email": EMAIL_ACTIF,
+    }), 200
+
+
+@app.route("/api/verif/google", methods=["POST"])
+def verif_google():
+    """Recoit le jeton de « Se connecter avec Google » et verifie qu'il vient bien de Google."""
+    if not GOOGLE_ACTIF:
+        return jsonify({"error": "Connexion Google non activée"}), 503
+    data = request.get_json(silent=True) or {}
+    jeton = data.get("credential")
+    if not isinstance(jeton, str) or not jeton or len(jeton) > 4096:
+        return jsonify({"error": "Connexion Google invalide"}), 400
+    try:
+        infos = google_id_token.verify_oauth2_token(jeton, _google_transport, GOOGLE_CLIENT_ID)
+    except Exception as e:  # signature, audience, expiration... incorrectes
+        app.logger.warning("Jeton Google refuse : %s", e)
+        return jsonify({"error": "Connexion Google invalide ou expirée"}), 400
+    email = email_valide(infos.get("email"))
+    if not email or infos.get("email_verified") is not True:
+        return jsonify({"error": "Google n'a pas confirmé cette adresse e-mail"}), 400
+    return jsonify({"email": email, "methode": "google", "preuve": creer_preuve(email, "google")}), 200
+
+
+def envoyer_email_code(email, code):
+    """Envoie le code via l'API de Brevo. Renvoie True si Brevo a accepte l'envoi."""
+    texte = (f"Bonjour,\n\nVotre code de vérification SIDJI Formation est : {code}\n\n"
+             "Il est valable 10 minutes. Si vous n'avez rien demandé, ignorez simplement cet e-mail.\n")
+    html = (f"<p>Bonjour,</p><p>Votre code de vérification <strong>SIDJI Formation</strong> est :</p>"
+            f"<p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">{code}</p>"
+            "<p>Il est valable 10 minutes. Si vous n'avez rien demandé, ignorez simplement cet e-mail.</p>")
+    try:
+        r = requests.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": BREVO_API_KEY, "accept": "application/json", "content-type": "application/json"},
+            json={
+                "sender": {"name": BREVO_NOM_EXPEDITEUR, "email": BREVO_EXPEDITEUR},
+                "to": [{"email": email}],
+                "subject": f"Votre code SIDJI Formation : {code}",
+                "textContent": texte,
+                "htmlContent": html,
+            },
+            timeout=10,
+        )
+    except Exception as e:
+        app.logger.error("Envoi Brevo impossible : %s", type(e).__name__)
+        return False
+    if r.status_code not in (200, 201, 202):
+        app.logger.error("Brevo a refuse l'envoi (HTTP %s) : %s", r.status_code, r.text[:200])
+        return False
+    return True
+
+
+@app.route("/api/verif/email/envoyer", methods=["POST"])
+def verif_email_envoyer():
+    if not EMAIL_ACTIF:
+        return jsonify({"error": "Envoi de code par e-mail non activé"}), 503
+    data = request.get_json(silent=True) or {}
+    email = email_valide(data.get("email"))
+    if email is None:
+        return jsonify({"error": "Adresse e-mail invalide"}), 400
+    ip = adresse_ip()
+
+    conn = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(buffered=True)
+        try:  # menage : on oublie les codes de plus de 2 jours
+            cursor.execute("DELETE FROM verifications_email WHERE cree_le < NOW() - INTERVAL 2 DAY")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+        # Limites anti-abus
+        cursor.execute(
+            "SELECT COUNT(*), COALESCE(MAX(cree_le) > NOW() - INTERVAL 60 SECOND, 0) "
+            "FROM verifications_email WHERE email = %s AND cree_le > NOW() - INTERVAL 1 HOUR",
+            (email,),
+        )
+        nb_email, trop_recent = cursor.fetchone()
+        if trop_recent:
+            return jsonify({"error": "Attendez une minute avant de demander un nouveau code"}), 429
+        if nb_email >= 5:
+            return jsonify({"error": "Trop de codes demandés pour cette adresse. Réessayez dans une heure"}), 429
+        if ip:
+            cursor.execute(
+                "SELECT COUNT(*) FROM verifications_email WHERE ip = %s AND cree_le > NOW() - INTERVAL 1 HOUR",
+                (ip,),
+            )
+            if cursor.fetchone()[0] >= 10:
+                return jsonify({"error": "Trop de demandes. Réessayez dans une heure"}), 429
+        cursor.execute("SELECT COUNT(*) FROM verifications_email WHERE cree_le >= CURDATE()")
+        if cursor.fetchone()[0] >= EMAILS_MAX_PAR_JOUR:
+            return jsonify({"error": "Le service d'envoi est saturé aujourd'hui. Laissez l'e-mail vide ou réessayez demain"}), 503
+
+        code = f"{secrets.randbelow(10 ** 6):06d}"
+        cursor.execute(
+            "INSERT INTO verifications_email (email, code_hash, ip, expire_le) "
+            "VALUES (%s, %s, %s, NOW() + INTERVAL 10 MINUTE)",
+            (email, hash_code(email, code), ip),
+        )
+        conn.commit()
+        cursor.close()
+    except Exception as e:
+        app.logger.error("Erreur SQL (verif_email_envoyer) : %s", e)
+        return jsonify({"error": "Erreur serveur lors de l'envoi du code"}), 500
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+    if not envoyer_email_code(email, code):
+        return jsonify({"error": "L'e-mail n'a pas pu être envoyé. Vérifiez l'adresse ou réessayez plus tard"}), 502
+    return jsonify({"message": "Code envoyé"}), 200
+
+
+@app.route("/api/verif/email/valider", methods=["POST"])
+def verif_email_valider():
+    if not EMAIL_ACTIF:
+        return jsonify({"error": "Envoi de code par e-mail non activé"}), 503
+    data = request.get_json(silent=True) or {}
+    email = email_valide(data.get("email"))
+    code = data.get("code")
+    if email is None:
+        return jsonify({"error": "Adresse e-mail invalide"}), 400
+    if not isinstance(code, str) or not CODE_VERIF_RE.match(code.strip()):
+        return jsonify({"error": "Le code doit contenir 6 chiffres"}), 400
+    code = code.strip()
+
+    conn = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(buffered=True)
+        cursor.execute(
+            "SELECT id, code_hash, tentatives FROM verifications_email "
+            "WHERE email = %s AND utilise = 0 AND expire_le > NOW() ORDER BY id DESC LIMIT 1",
+            (email,),
+        )
+        ligne = cursor.fetchone()
+        if ligne is None:
+            return jsonify({"error": "Code expiré ou inconnu. Demandez un nouveau code"}), 400
+        id_verif, code_hash, tentatives = ligne
+        if tentatives >= 5:
+            return jsonify({"error": "Trop d'essais. Demandez un nouveau code"}), 429
+        if not hmac.compare_digest(code_hash, hash_code(email, code)):
+            cursor.execute("UPDATE verifications_email SET tentatives = tentatives + 1 WHERE id = %s", (id_verif,))
+            conn.commit()
+            restants = 4 - tentatives
+            if restants <= 0:
+                return jsonify({"error": "Code incorrect. Demandez un nouveau code"}), 400
+            return jsonify({"error": f"Code incorrect ({restants} essai{'s' if restants > 1 else ''} restant{'s' if restants > 1 else ''})"}), 400
+        cursor.execute("UPDATE verifications_email SET utilise = 1 WHERE id = %s", (id_verif,))
+        conn.commit()
+        cursor.close()
+    except Exception as e:
+        app.logger.error("Erreur SQL (verif_email_valider) : %s", e)
+        return jsonify({"error": "Erreur serveur lors de la vérification du code"}), 500
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
+    return jsonify({"email": email, "methode": "code", "preuve": creer_preuve(email, "code")}), 200
+
+
+@app.route("/api/apprenants/retrouver", methods=["POST"])
+def retrouver_par_email():
+    """Code oublie : retrouve les espaces relies a une adresse e-mail VERIFIEE."""
+    data = request.get_json(silent=True) or {}
+    preuve = lire_preuve(data.get("preuve"))
+    if preuve is None:
+        return jsonify({"error": "Vérification expirée : vérifiez à nouveau votre adresse e-mail"}), 400
+    conn = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor(dictionary=True, buffered=True)
+        cursor.execute(
+            "SELECT code_apprenant, prenom, nom FROM apprenants "
+            "WHERE email = %s AND email_verifie = 1 ORDER BY date_inscription DESC LIMIT 5",
+            (preuve["e"],),
+        )
+        lignes = cursor.fetchall()
+        cursor.close()
+    except Exception as e:
+        app.logger.error("Erreur SQL (retrouver_par_email) : %s", e)
+        return jsonify({"error": "Erreur serveur lors de la recherche"}), 500
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
+    if not lignes:
+        return jsonify({"error": "Aucun espace n'est relié à cette adresse e-mail vérifiée"}), 404
+    return jsonify({"apprenants": [
+        {"code": l["code_apprenant"], "prenom": l["prenom"], "nom": l["nom"]} for l in lignes
+    ]}), 200
 
 
 # =====================================================================
@@ -446,7 +836,8 @@ def admin_resultats():
             f"""
             SELECT r.nom_apprenant, r.code_apprenant, r.score, r.total_questions, r.niveau_estime,
                    r.date_passage, r.reponses,
-                   a.prenom, a.nom AS nom_famille, a.date_naissance, a.telephone, a.email
+                   a.prenom, a.nom AS nom_famille, a.date_naissance, a.telephone, a.email,
+                   a.telephone_pays, a.email_verifie, a.email_methode
             FROM resultats_apprenants r
             LEFT JOIN apprenants a ON a.code_apprenant = r.code_apprenant
             {where}
@@ -477,6 +868,9 @@ def admin_resultats():
                 "naissance": iso(r.get("date_naissance")),
                 "telephone": r.get("telephone"),
                 "email": r.get("email"),
+                "telephone_pays": r.get("telephone_pays"),
+                "email_verifie": bool(r.get("email_verifie")),
+                "email_methode": r.get("email_methode"),
                 "score": r.get("score"),
                 "total": r.get("total_questions"),
                 "module": r.get("niveau_estime"),
@@ -526,7 +920,7 @@ def admin_apprenants():
         cursor.execute(
             f"""
             SELECT a.code_apprenant, a.prenom, a.nom, a.date_naissance, a.telephone, a.email,
-                   a.date_inscription,
+                   a.date_inscription, a.telephone_pays, a.email_verifie, a.email_methode,
                    COUNT(r.code_apprenant) AS nb_tests,
                    ROUND(AVG(CASE WHEN r.total_questions > 0
                                   THEN r.score * 100 / r.total_questions END)) AS moyenne,
@@ -535,7 +929,7 @@ def admin_apprenants():
             LEFT JOIN resultats_apprenants r ON r.code_apprenant = a.code_apprenant
             {where}
             GROUP BY a.code_apprenant, a.prenom, a.nom, a.date_naissance, a.telephone, a.email,
-                     a.date_inscription
+                     a.date_inscription, a.telephone_pays, a.email_verifie, a.email_methode
             ORDER BY a.date_inscription DESC
             LIMIT 2000
             """,
@@ -550,6 +944,9 @@ def admin_apprenants():
             "naissance": iso(l.get("date_naissance")),
             "telephone": l.get("telephone"),
             "email": l.get("email"),
+            "telephone_pays": l.get("telephone_pays"),
+            "email_verifie": bool(l.get("email_verifie")),
+            "email_methode": l.get("email_methode"),
             "inscription": iso(l.get("date_inscription")),
             "nb_tests": int(l.get("nb_tests") or 0),
             "moyenne": int(l["moyenne"]) if l.get("moyenne") is not None else None,

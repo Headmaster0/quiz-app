@@ -61,11 +61,35 @@
                     </div>
                     <label class="field"><span>Date de naissance <b class="req" aria-hidden="true">*</b></span>
                         <input type="date" id="learner-naissance" min="1900-01-01" autocomplete="bday" required></label>
-                    <div class="form-row">
-                        <label class="field"><span>Téléphone <small>(facultatif)</small></span>
-                            <input type="tel" id="learner-tel" maxlength="20" autocomplete="tel" placeholder="Ex : 06 12 34 56 78"></label>
-                        <label class="field"><span>E-mail <small>(facultatif)</small></span>
-                            <input type="email" id="learner-email" maxlength="120" autocomplete="email" placeholder="Ex : prenom.nom@mail.fr"></label>
+                    <div class="field">
+                        <span id="tel-label">Téléphone <small>(facultatif)</small></span>
+                        <div class="tel-group">
+                            <select id="learner-tel-pays" aria-label="Indicatif du pays">
+                                <option value="FR">🇫🇷 France (+33)</option>
+                            </select>
+                            <input type="tel" id="learner-tel" maxlength="20" inputmode="tel" autocomplete="tel-national" placeholder="Ex : 06 12 34 56 78" aria-labelledby="tel-label" aria-describedby="tel-aide">
+                        </div>
+                        <p class="field-help" id="tel-aide" aria-live="polite"></p>
+                    </div>
+                    <div class="field">
+                        <span id="email-label">E-mail <small>(facultatif)</small></span>
+                        <div class="email-group">
+                            <input type="email" id="learner-email" maxlength="120" autocomplete="email" placeholder="Ex : prenom.nom@mail.fr" aria-labelledby="email-label">
+                            <button type="button" class="btn-secondary hidden" id="email-modifier">Modifier</button>
+                        </div>
+                        <p class="verif-ok hidden" id="ok-new" aria-live="polite"></p>
+                        <div id="verif-new" class="verif-box hidden">
+                            <p class="verif-titre">🔒 Si vous ajoutez un e-mail, vérifiez qu'il est bien à vous :</p>
+                            <div class="verif-actions">
+                                <div class="google-slot hidden" id="google-new"></div>
+                                <button type="button" class="btn-secondary verif-email-btn hidden" id="send-new">📧 Recevoir un code</button>
+                            </div>
+                            <div class="code-row hidden" id="coderow-new">
+                                <input type="text" id="code-new" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code à 6 chiffres" aria-label="Code reçu par e-mail">
+                                <button type="button" class="btn-secondary" id="valider-new">Valider</button>
+                            </div>
+                            <p class="field-help" id="msg-new" aria-live="polite"></p>
+                        </div>
                     </div>
                     <p class="form-error" id="new-learner-error" role="alert"></p>
                     <button type="submit" class="btn" id="new-learner-btn">Créer mon espace</button>
@@ -78,6 +102,21 @@
                         <input type="text" id="student-code" class="code-input" placeholder="Ex : AB2C-D3EF" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
                     <p class="form-error" id="code-error" role="alert"></p>
                     <button type="submit" class="btn" id="code-btn">Retrouver mon espace</button>
+
+                    <div id="lost-box" class="lost-box hidden">
+                        <p class="verif-titre">Code oublié ? Retrouvez votre espace grâce à l'adresse e-mail vérifiée lors de votre inscription :</p>
+                        <div class="google-slot hidden" id="google-lost"></div>
+                        <div class="email-group hidden" id="lost-email-row">
+                            <input type="email" id="lost-email" maxlength="120" autocomplete="email" placeholder="Votre adresse e-mail" aria-label="Votre adresse e-mail">
+                            <button type="button" class="btn-secondary" id="send-lost">📧 Recevoir un code</button>
+                        </div>
+                        <div class="code-row hidden" id="coderow-lost">
+                            <input type="text" id="code-lost" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code à 6 chiffres" aria-label="Code reçu par e-mail">
+                            <button type="button" class="btn-secondary" id="valider-lost">Valider</button>
+                        </div>
+                        <p class="field-help" id="msg-lost" aria-live="polite"></p>
+                        <div id="lost-choix" class="lost-choix"></div>
+                    </div>
                 </form>
             </div>
         </div>
@@ -273,6 +312,7 @@
         </a>
     </footer>
 
+    <script src="telephone.min.js"></script>
     <script src="common.js"></script>
     <script src="script.js"></script>
 </body>

@@ -160,12 +160,26 @@ function age(iso) {
   return a;
 }
 
-function lienTel(tel) {
-  const num = String(tel || '').replace(/[^\d+]/g, '');
-  return tel ? `<a href="tel:${esc(num)}">${esc(tel)}</a>` : '';
+function drapeau(pays) {
+  return /^[A-Z]{2}$/.test(pays || '') ? String.fromCodePoint(...[...pays].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '';
 }
-function lienMail(mail) {
-  return mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : '';
+function lienTel(tel, pays) {
+  if (!tel) return '';
+  let texte = String(tel);
+  try {
+    const lu = window.Telephone && window.Telephone.parsePhoneNumberFromString(texte, pays || undefined);
+    if (lu) texte = lu.formatInternational();
+  } catch (e) {}
+  const num = String(tel).replace(/[^\d+]/g, '');
+  const flag = drapeau(pays);
+  return `<a href="tel:${esc(num)}">${flag ? flag + ' ' : ''}${esc(texte)}</a>`;
+}
+function lienMail(mail, verifie, methode) {
+  if (!mail) return '';
+  const badge = verifie
+    ? ` <span class="badge-verif" title="Adresse vérifiée ${methode === 'google' ? 'avec Google' : 'par code e-mail'}">✅ vérifié${methode === 'google' ? ' (Google)' : ''}</span>`
+    : ' <span class="badge-nonverif" title="Adresse non vérifiée">non vérifié</span>';
+  return `<a href="mailto:${esc(mail)}">${esc(mail)}</a>${badge}`;
 }
 
 function afficherVue(vue, charger = true) {
@@ -203,7 +217,7 @@ function afficherApprenants(liste) {
   body.innerHTML = '';
   liste.forEach((a, i) => {
     const ageTxt = age(a.naissance);
-    const contact = [lienTel(a.telephone), lienMail(a.email)].filter(Boolean).join('<br>') || '<span class="muted">–</span>';
+    const contact = [lienTel(a.telephone, a.telephone_pays), lienMail(a.email, a.email_verifie, a.email_methode)].filter(Boolean).join('<br>') || '<span class="muted">–</span>';
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td data-label="Apprenant"><button type="button" class="link-btn" data-learner-index="${i}" title="Voir la fiche">${esc(a.prenom)} ${esc(String(a.nom || '').toUpperCase())}</button><small class="code-apprenant">${esc(a.code)}</small></td>
@@ -227,8 +241,8 @@ function ouvrirFiche(f) {
     ['Prénom', esc(f.prenom)],
     ['Nom', esc(String(f.nom || '').toUpperCase())],
     ['Date de naissance', f.naissance ? `${esc(formatJour(f.naissance))}${ageTxt !== null ? ` (${ageTxt} ans)` : ''}` : '–'],
-    ['Téléphone', lienTel(f.telephone) || '–'],
-    ['E-mail', lienMail(f.email) || '–'],
+    ['Téléphone', lienTel(f.telephone, f.telephone_pays) || '–'],
+    ['E-mail', lienMail(f.email, f.email_verifie, f.email_methode) || '–'],
   ];
   if (f.inscription) lignes.push(['Inscrit le', esc(formatJour(f.inscription))]);
   if (f.nb_tests !== undefined) lignes.push(['Tests passés', esc(f.nb_tests)]);
@@ -298,10 +312,12 @@ function exporterCsv() {
 
 function exporterApprenantsCsv() {
   if (!apprenantsCourants.length) return;
-  const lignes = [['Code apprenant', 'Prénom', 'Nom', 'Date de naissance', 'Âge', 'Téléphone', 'E-mail', 'Inscrit le', 'Nombre de tests', 'Moyenne (%)', 'Dernier test']];
+  const lignes = [['Code apprenant', 'Prénom', 'Nom', 'Date de naissance', 'Âge', 'Téléphone', 'Pays du téléphone', 'E-mail', 'E-mail vérifié', 'Inscrit le', 'Nombre de tests', 'Moyenne (%)', 'Dernier test']];
   apprenantsCourants.forEach(a => {
     lignes.push([a.code, a.prenom, a.nom, formatJour(a.naissance), age(a.naissance) ?? '',
-      a.telephone || '', a.email || '', formatJour(a.inscription), a.nb_tests,
+      a.telephone || '', a.telephone_pays || '', a.email || '',
+      a.email ? (a.email_verifie ? (a.email_methode === 'google' ? 'Oui (Google)' : 'Oui (code e-mail)') : 'Non') : '',
+      formatJour(a.inscription), a.nb_tests,
       a.moyenne ?? '', a.dernier_test ? formatJour(a.dernier_test) : '']);
   });
   telechargerCsv(lignes, 'fiches-apprenants');
@@ -383,7 +399,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const fiche = e.target.closest('[data-fiche-index]');
     if (fiche) {
       const r = resultatsCourants[Number(fiche.dataset.ficheIndex)];
-      ouvrirFiche({ code: r.code, prenom: r.prenom, nom: r.nom_famille, naissance: r.naissance, telephone: r.telephone, email: r.email });
+      ouvrirFiche({ code: r.code, prenom: r.prenom, nom: r.nom_famille, naissance: r.naissance, telephone: r.telephone,
+        telephone_pays: r.telephone_pays, email: r.email, email_verifie: r.email_verifie, email_methode: r.email_methode });
       return;
     }
     const nom = e.target.closest('[data-filter-name]');

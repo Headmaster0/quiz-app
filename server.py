@@ -1,6 +1,7 @@
 import hmac
 import json
 import os
+import re
 from datetime import datetime, timedelta
 
 from flask import Flask, request, jsonify
@@ -39,6 +40,19 @@ MODULES_VALIDES = {
     "A1", "A2", "B1", "B2", "ALL",
 }
 CARACTERES_INTERDITS_NOM = set("<>")
+
+# Code apprenant unique (ex : AB2C-D3EF), cree par le site au premier test.
+# Il sert a separer les homonymes : l'historique est cherche par code, pas par nom.
+# Alphabet sans I, O, 0 et 1 pour eviter les confusions a la lecture.
+CODE_APPRENANT_RE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
+
+
+def normaliser_code(valeur):
+    """Renvoie le code en majuscules s'il est au bon format, sinon None."""
+    if not isinstance(valeur, str):
+        return None
+    code = valeur.strip().upper()
+    return code if CODE_APPRENANT_RE.match(code) else None
 
 
 def est_entier(valeur):
@@ -90,6 +104,7 @@ def sauvegarder():
     score = data.get("score")
     total = data.get("total")
     reponses = data.get("reponses")
+    code_brut = data.get("code")
 
     # Validation minimale des donnees recues
     if (not nom or len(nom) > MAX_NOM
@@ -101,6 +116,12 @@ def sauvegarder():
         return jsonify({"error": "Score invalide"}), 400
     if not reponses_valides(reponses):
         return jsonify({"error": "Réponses invalides"}), 400
+    # Code facultatif (anciennes versions du site), mais s'il est envoye il doit etre valide
+    code = None
+    if code_brut not in (None, ""):
+        code = normaliser_code(code_brut)
+        if code is None:
+            return jsonify({"error": "Code apprenant invalide"}), 400
 
     reponses_json = json.dumps(reponses, ensure_ascii=False) if reponses is not None else None
 
@@ -109,10 +130,10 @@ def sauvegarder():
         conn = get_connection()
         cursor = conn.cursor()
         query = """
-            INSERT INTO resultats_apprenants (nom_apprenant, score, total_questions, niveau_estime, reponses)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO resultats_apprenants (nom_apprenant, code_apprenant, score, total_questions, niveau_estime, reponses)
+            VALUES (%s, %s, %s, %s, %s, %s)
         """
-        cursor.execute(query, (nom, score, total, niveau, reponses_json))
+        cursor.execute(query, (nom, code, score, total, niveau, reponses_json))
         conn.commit()
         cursor.close()
         return jsonify({"message": "Succès"}), 200
@@ -125,10 +146,12 @@ def sauvegarder():
             conn.close()
 
 
-@app.route("/api/historique/<nom>", methods=["GET"])
-def historique(nom):
-    nom = (nom or "").strip()
-    if not nom or len(nom) > MAX_NOM:
+@app.route("/api/historique/<code>", methods=["GET"])
+def historique(code):
+    # Recherche par code apprenant (unique) et non plus par nom : deux homonymes
+    # ne voient plus les resultats l'un de l'autre.
+    code = normaliser_code(code)
+    if code is None:
         return jsonify([]), 200
 
     conn = None
@@ -138,11 +161,11 @@ def historique(nom):
         query = """
             SELECT score, total_questions, niveau_estime, date_passage
             FROM resultats_apprenants
-            WHERE LOWER(nom_apprenant) = LOWER(%s)
+            WHERE code_apprenant = %s
             ORDER BY date_passage DESC
             LIMIT 100
         """
-        cursor.execute(query, (nom,))
+        cursor.execute(query, (code,))
         results = cursor.fetchall()
         cursor.close()
         # date_passage -> texte ISO pour que le JS la lise correctement
@@ -199,7 +222,12 @@ def admin_resultats():
         limite = 500
 
     conditions, params = [], []
-    if recherche:
+    code_recherche = normaliser_code(recherche)
+    if code_recherche:
+        # Recherche exacte par code : uniquement les tests de cet apprenant
+        conditions.append("code_apprenant = %s")
+        params.append(code_recherche)
+    elif recherche:
         conditions.append("LOWER(nom_apprenant) LIKE LOWER(%s)")
         params.append(f"%{recherche}%")
     if module:
@@ -216,7 +244,7 @@ def admin_resultats():
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
             f"""
-            SELECT nom_apprenant, score, total_questions, niveau_estime, date_passage, reponses
+            SELECT nom_apprenant, code_apprenant, score, total_questions, niveau_estime, date_passage, reponses
             FROM resultats_apprenants
             {where}
             ORDER BY date_passage DESC
@@ -240,6 +268,7 @@ def admin_resultats():
             date = r.get("date_passage")
             resultats.append({
                 "nom": r.get("nom_apprenant"),
+                "code": r.get("code_apprenant"),
                 "score": r.get("score"),
                 "total": r.get("total_questions"),
                 "module": r.get("niveau_estime"),

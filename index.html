@@ -49,6 +49,8 @@
                 <p>Veuillez entrer votre prénom et nom pour accéder aux tests d'entraînement (10 questions par test).</p>
                 <div class="form-group" id="name-input-container">
                     <input type="text" id="student-name" placeholder="Ex: Brandon Ouedraogo" maxlength="100" autocomplete="name" aria-label="Prénom et nom" required>
+                    <label for="student-code" class="code-label">Vous avez déjà un code apprenant (test passé sur un autre appareil) ? Entrez-le ici, sinon laissez vide :</label>
+                    <input type="text" id="student-code" placeholder="Ex : AB2C-D3EF (facultatif)" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false">
                     <button id="start-btn" class="btn">Continuer</button>
                 </div>
             </div>
@@ -67,6 +69,8 @@
                     <h2>Bienvenue <span id="user-name-display"></span> 👋</h2>
                     <button id="change-user-btn" class="btn-secondary">Changer d'utilisateur</button>
                 </div>
+                <p class="user-code">🔑 Votre code apprenant : <strong id="user-code-display"></strong><br>
+                    <small>Notez-le : il vous permet de retrouver vos résultats sur un autre téléphone ou ordinateur.</small></p>
 
                 <div id="history-section" class="history-card">
                     <h3>Vos récents résultats</h3>

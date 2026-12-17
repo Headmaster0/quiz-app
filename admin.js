@@ -95,7 +95,8 @@ function pourcentage(r) {
 
 function afficherStats(liste) {
   const nb = liste.length;
-  const apprenants = new Set(liste.map(r => String(r.nom || '').trim().toLowerCase())).size;
+  // Un apprenant = un code (les anciens résultats sans code sont comptés par nom)
+  const apprenants = new Set(liste.map(r => r.code || String(r.nom || '').trim().toLowerCase())).size;
   const moyenne = nb ? Math.round(liste.reduce((s, r) => s + pourcentage(r), 0) / nb) : null;
   const valides = liste.filter(r => pourcentage(r) >= SEUIL_VALIDE).length;
   $('stat-tests').textContent = nb;
@@ -125,7 +126,7 @@ function afficherTableau(liste) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td data-label="Date">${formatDate(r.date)}</td>
-      <td data-label="Apprenant"><button type="button" class="link-btn" data-filter-name="${esc(r.nom)}" title="Voir tous les tests de cet apprenant">${esc(r.nom)}</button></td>
+      <td data-label="Apprenant"><button type="button" class="link-btn" data-filter-name="${esc(r.code || r.nom)}" title="Voir tous les tests de cet apprenant">${esc(r.nom)}</button>${r.code ? `<small class="code-apprenant">${esc(r.code)}</small>` : ''}</td>
       <td data-label="Module">${esc(labelCourt(r.module))}</td>
       <td data-label="Score" class="num"><strong>${esc(r.score)}</strong> / ${esc(r.total)} <span class="pct">(${pct} %)</span></td>
       <td data-label="Résultat">${badgeResultat(pct)}</td>

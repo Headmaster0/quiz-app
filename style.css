@@ -246,6 +246,13 @@ img { max-width: 100%; }
 .history-score  { font-size: 1.2rem; color: var(--text-strong); }
 .history-date   { font-size: 0.78rem; color: var(--muted); }
 .no-history     { color: var(--muted); font-size: 0.9rem; }
+
+/* Code apprenant */
+.code-label { font-size: 0.9rem; color: var(--muted); }
+.user-code { margin: -0.25rem 0 1rem; color: var(--text-strong); }
+.user-code strong { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.08em; font-size: 1.1em; }
+.user-code small { color: var(--muted); }
+.code-apprenant { display: block; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; color: var(--muted); }
 .history-all-btn { margin-top: 0.9rem; }
 .history-all {
   margin-top: 1rem;

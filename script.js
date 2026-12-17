@@ -268,6 +268,7 @@ function lectureAutoActive() {
 // 2. VARIABLES D'ÉTAT GLOBALES
 // ==========================================
 let studentName = "";
+let studentCode = ""; // code apprenant unique (ex : AB2C-D3EF), sépare les homonymes
 let chosenTarget = "";
 let activeQuestions = [];
 let currentQuestionIndex = 0;
@@ -280,6 +281,7 @@ let selectedOptionIndex = null;
 // ==========================================
 const startContainer = document.getElementById('start-container');
 const studentNameInput = document.getElementById('student-name');
+const studentCodeInput = document.getElementById('student-code');
 const startBtn = document.getElementById('start-btn');
 const levelSelectionContainer = document.getElementById('level-selection-container');
 
@@ -315,10 +317,39 @@ function shuffleArray(array) {
 // ==========================================
 // 5. GESTION DE L'UTILISATEUR & HISTORIQUE
 // ==========================================
+// Code apprenant : 8 caractères tirés au hasard (sans I, O, 0, 1 pour éviter les confusions)
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_REGEX = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
+
+function normaliserCode(valeur) {
+  let c = String(valeur || '').toUpperCase().replace(/[\s-]/g, '');
+  if (c.length === 8) c = c.slice(0, 4) + '-' + c.slice(4);
+  return CODE_REGEX.test(c) ? c : '';
+}
+
+function genererCode() {
+  const tirage = new Uint32Array(8);
+  crypto.getRandomValues(tirage);
+  let code = '';
+  for (let i = 0; i < 8; i++) {
+    code += CODE_ALPHABET[tirage[i] % CODE_ALPHABET.length];
+    if (i === 3) code += '-';
+  }
+  return code;
+}
+
+function memoriserCode(code) {
+  studentCode = code;
+  try { localStorage.setItem('quiz_code', code); } catch (e) {}
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const savedUser = localStorage.getItem('quiz_user');
   if (savedUser) {
     studentName = savedUser;
+    let codeEnregistre = '';
+    try { codeEnregistre = normaliserCode(localStorage.getItem('quiz_code')); } catch (e) {}
+    memoriserCode(codeEnregistre || genererCode());
     afficherInterfaceUtilisateur(studentName);
   }
 
@@ -330,12 +361,21 @@ document.addEventListener('DOMContentLoaded', () => {
         alert('Veuillez entrer votre prénom et nom.');
         return;
       }
-      validerUtilisateur(nom);
+      const codeSaisi = studentCodeInput ? studentCodeInput.value.trim() : '';
+      const code = normaliserCode(codeSaisi);
+      if (codeSaisi && !code) {
+        alert('Ce code apprenant n’est pas valide. Il ressemble à : AB2C-D3EF. Laissez la case vide si vous n’en avez pas.');
+        return;
+      }
+      validerUtilisateur(nom, code);
     };
   }
 
   // Valider le nom avec la touche Entrée
   studentNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startBtn?.click();
+  });
+  studentCodeInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') startBtn?.click();
   });
 
@@ -360,15 +400,18 @@ document.addEventListener('DOMContentLoaded', () => {
   // Écouteur sur le changement d'utilisateur
   document.getElementById('change-user-btn')?.addEventListener('click', () => {
     localStorage.removeItem('quiz_user');
+    try { localStorage.removeItem('quiz_code'); } catch (e) {}
     location.reload();
   });
 });
 
-function validerUtilisateur(nomSaisi) {
+function validerUtilisateur(nomSaisi, codeSaisi) {
   const nomPropre = nomSaisi.trim();
   if (!nomPropre) return;
 
   studentName = nomPropre;
+  // Code déjà connu (autre appareil) ou nouveau code tiré au hasard
+  memoriserCode(normaliserCode(codeSaisi) || genererCode());
   localStorage.setItem('quiz_user', studentName);
   afficherInterfaceUtilisateur(studentName);
 }
@@ -406,6 +449,8 @@ async function afficherInterfaceUtilisateur(nom) {
   const inputContainer = document.getElementById('name-input-container');
 
   if (nameDisplay) nameDisplay.textContent = nom;
+  const codeDisplay = document.getElementById('user-code-display');
+  if (codeDisplay) codeDisplay.textContent = studentCode;
   if (userHeader) userHeader.classList.remove('hidden');
   if (inputContainer) inputContainer.classList.add('hidden');
 
@@ -421,7 +466,8 @@ async function afficherInterfaceUtilisateur(nom) {
     document.getElementById('history-all')?.classList.add('hidden');
     document.getElementById('history-all-btn')?.setAttribute('aria-expanded', 'false');
 
-    const response = await fetch(`${API_URL}/api/historique/${encodeURIComponent(nom)}`);
+    if (!studentCode) memoriserCode(genererCode());
+    const response = await fetch(`${API_URL}/api/historique/${encodeURIComponent(studentCode)}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const historique = await response.json();
 
@@ -616,7 +662,7 @@ async function sauvegarderResultatBDD(nom, score, total, niveau, reponses) {
     const response = await fetch(`${API_URL}/api/sauvegarder`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nom, score, total, niveau, reponses })
+      body: JSON.stringify({ nom, code: studentCode || null, score, total, niveau, reponses })
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok && (data.message === 'Succès' || data.success)) {

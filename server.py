@@ -410,7 +410,7 @@ def sauvegarder():
         return jsonify({"error": "Score invalide"}), 400
     if not reponses_valides(reponses):
         return jsonify({"error": "Réponses invalides"}), 400
-    # Code facultatif (anciennes versions du site), mais s'il est envoye il doit etre valide
+    # Code obligatoire des que la base est prete (voir plus bas) ; s'il est envoye il doit etre valide
     code = None
     if code_brut not in (None, ""):
         code = normaliser_code(code_brut)
@@ -431,14 +431,18 @@ def sauvegarder():
                 (nom, score, total, niveau, reponses_json),
             )
         else:
-            if code is not None:
-                # Le nom enregistre est celui de la fiche apprenant (pas celui envoye par le navigateur)
-                cursor.execute("SELECT prenom, nom FROM apprenants WHERE code_apprenant = %s", (code,))
-                fiche = cursor.fetchone()
-                if fiche is None:
-                    cursor.close()
-                    return jsonify({"error": "Code apprenant inconnu"}), 400
-                nom = f"{fiche[0]} {fiche[1]}"[:MAX_NOM]
+            # Base prete : le code apprenant est obligatoire. Sinon n'importe qui pourrait
+            # enregistrer un resultat sous un nom choisi librement (sans fiche apprenant).
+            if code is None:
+                cursor.close()
+                return jsonify({"error": "Code apprenant manquant"}), 400
+            # Le nom enregistre est celui de la fiche apprenant (pas celui envoye par le navigateur)
+            cursor.execute("SELECT prenom, nom FROM apprenants WHERE code_apprenant = %s", (code,))
+            fiche = cursor.fetchone()
+            if fiche is None:
+                cursor.close()
+                return jsonify({"error": "Code apprenant inconnu"}), 400
+            nom = f"{fiche[0]} {fiche[1]}"[:MAX_NOM]
             cursor.execute(
                 "INSERT INTO resultats_apprenants "
                 "(nom_apprenant, code_apprenant, score, total_questions, niveau_estime, reponses) "

@@ -59,8 +59,28 @@
                         <label class="field"><span>Nom <b class="req" aria-hidden="true">*</b></span>
                             <input type="text" id="learner-nom" maxlength="49" autocomplete="family-name" placeholder="Ex : Ouedraogo" required></label>
                     </div>
-                    <label class="field"><span>Date de naissance <b class="req" aria-hidden="true">*</b></span>
-                        <input type="date" id="learner-naissance" min="1900-01-01" autocomplete="bday" required></label>
+                    <div class="field">
+                        <span id="naissance-label">Date de naissance <b class="req" aria-hidden="true">*</b></span>
+                        <div class="date-group" role="group" aria-labelledby="naissance-label">
+                            <input type="text" id="learner-jour" inputmode="numeric" maxlength="2" autocomplete="bday-day" placeholder="Jour" aria-label="Jour de naissance" required>
+                            <select id="learner-mois" autocomplete="bday-month" aria-label="Mois de naissance" required>
+                                <option value="">Mois</option>
+                                <option value="1">janvier</option>
+                                <option value="2">février</option>
+                                <option value="3">mars</option>
+                                <option value="4">avril</option>
+                                <option value="5">mai</option>
+                                <option value="6">juin</option>
+                                <option value="7">juillet</option>
+                                <option value="8">août</option>
+                                <option value="9">septembre</option>
+                                <option value="10">octobre</option>
+                                <option value="11">novembre</option>
+                                <option value="12">décembre</option>
+                            </select>
+                            <input type="text" id="learner-annee" inputmode="numeric" maxlength="4" autocomplete="bday-year" placeholder="Année" aria-label="Année de naissance" required>
+                        </div>
+                    </div>
                     <div class="field">
                         <span id="tel-label">Téléphone <small>(facultatif)</small></span>
                         <div class="tel-group">

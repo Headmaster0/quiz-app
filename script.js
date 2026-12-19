@@ -353,6 +353,21 @@ function afficherMode(mode) {
 
 const MSG_SERVEUR = 'Connexion au serveur impossible. Il se réveille peut-être (jusqu’à 1 minute) : réessayez dans un instant.';
 
+// Date de naissance en 3 cases (jour, mois, année) : le remplissage automatique
+// du navigateur sait les remplir, contrairement au champ « calendrier ».
+// Renvoie « AAAA-MM-JJ », '' si une case est vide, ou 'invalide'.
+function lireNaissance() {
+  const lire = (id) => (document.getElementById(id)?.value || '').trim();
+  const j = lire('learner-jour'), m = lire('learner-mois'), a = lire('learner-annee');
+  if (!j || !m || !a) return '';
+  if (!/^\d{1,2}$/.test(j) || !/^\d{1,2}$/.test(m) || !/^\d{4}$/.test(a)) return 'invalide';
+  const jour = Number(j), mois = Number(m), annee = Number(a);
+  const d = new Date(Date.UTC(annee, mois - 1, jour));
+  if (d.getUTCFullYear() !== annee || d.getUTCMonth() !== mois - 1 || d.getUTCDate() !== jour) return 'invalide';
+  if (annee < 1900 || d > new Date()) return 'invalide';
+  return `${annee}-${String(mois).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
+}
+
 async function creerEspace(e) {
   e.preventDefault();
   const val = (id) => (document.getElementById(id)?.value || '').trim();
@@ -361,13 +376,17 @@ async function creerEspace(e) {
   const donnees = {
     prenom: val('learner-prenom'),
     nom: val('learner-nom'),
-    date_naissance: val('learner-naissance'),
+    date_naissance: lireNaissance(),
     telephone: val('learner-tel'),
     email: val('learner-email')
   };
   erreur.textContent = '';
   if (!donnees.prenom || !donnees.nom || !donnees.date_naissance) {
     erreur.textContent = 'Merci de remplir votre prénom, votre nom et votre date de naissance.';
+    return;
+  }
+  if (donnees.date_naissance === 'invalide') {
+    erreur.textContent = 'Date de naissance invalide : vérifiez le jour, le mois et l’année (4 chiffres, ex : 1990).';
     return;
   }
   // Téléphone : vérifié selon le pays choisi
@@ -853,8 +872,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('mode-code')?.addEventListener('click', () => afficherMode('code'));
   document.getElementById('new-learner-form')?.addEventListener('submit', creerEspace);
   document.getElementById('code-form')?.addEventListener('submit', retrouverEspace);
-  const naissance = document.getElementById('learner-naissance');
-  if (naissance) naissance.max = new Date().toISOString().slice(0, 10);
   brancherVerifications();
 
   // Lecture à voix haute

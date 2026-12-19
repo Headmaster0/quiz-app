@@ -1488,3 +1488,8 @@ input:autofill, select:autofill { background-color: var(--autofill-bg); color: v
   .results-grid:has(.details-liste:not(.ouverte)) .left-column .donut-chart { width: 220px; height: 220px; }
   .results-grid:has(.details-liste:not(.ouverte)) .left-column .donut-valeur { font-size: 2.5rem; }
 }
+/* Téléphone : pas de défilement à l'intérieur de la liste (gênant au doigt) ;
+   on voit le début de la liste, et le bouton affiche le reste */
+@media (max-width: 600px) {
+  .details-liste:not(.ouverte) { overflow: hidden; overscroll-behavior: auto; }
+}

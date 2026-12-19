@@ -1374,3 +1374,92 @@ input:autofill, select:autofill { background-color: var(--autofill-bg); color: v
 @media (prefers-reduced-motion: reduce) {
   .donut-fini .donut-valeur { animation: none; }
 }
+
+/* =========================================================
+   13. Détail des réponses : liste défilable + « Afficher tout »
+   ========================================================= */
+.details-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+.details-entete .card-title { margin: 0; }
+.details-resume { display: flex; flex-wrap: wrap; gap: 6px; }
+.puce-resume {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--ghost-bg);
+  white-space: nowrap;
+}
+.puce-resume.ok { border-color: rgba(34, 197, 94, 0.45); }
+.puce-resume.ko { border-color: rgba(239, 68, 68, 0.45); }
+
+.details-liste {
+  max-height: 460px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  border-radius: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(185, 170, 255, 0.45) transparent;
+  transition: max-height 0.35s ease;
+}
+.details-liste:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.details-liste > .result-item:first-child { margin-top: 0; }
+.details-liste::-webkit-scrollbar { width: 8px; }
+.details-liste::-webkit-scrollbar-thumb { background: rgba(185, 170, 255, 0.45); border-radius: 999px; }
+.details-liste::-webkit-scrollbar-track { background: transparent; }
+/* Fondu en bas : montre qu'il reste des réponses à voir */
+.details-liste.a-suite {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 70px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 70px), transparent);
+}
+.details-liste.ouverte { max-height: none; overflow: visible; }
+
+.details-pied { display: flex; justify-content: flex-end; margin-top: 12px; }
+.details-pied:has(.btn-voir-plus.hidden) { display: none; }
+.btn-voir-plus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 9px 18px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: #fff;
+  background: linear-gradient(135deg, #e3262f 0%, #b3207a 48%, #1f4fd1 100%);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(31, 79, 209, 0.30);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.btn-voir-plus:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(31, 79, 209, 0.40); }
+.btn-voir-plus:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* Réponses : teintes transparentes assorties au thème sombre */
+:root:not([data-theme="light"]) .result-item.correct { background-color: rgba(34, 197, 94, 0.14); }
+:root:not([data-theme="light"]) .result-item.incorrect { background-color: rgba(239, 68, 68, 0.14); }
+:root:not([data-theme="light"]) .result-item.skipped { background-color: rgba(150, 130, 255, 0.10); }
+
+/* Ordinateur : le profil et le donut restent visibles pendant le défilement */
+@media (min-width: 901px) {
+  .results-grid .left-column { position: sticky; top: 84px; }
+}
+@media (max-width: 600px) {
+  .details-liste { max-height: 380px; }
+  .details-pied { justify-content: stretch; }
+  .btn-voir-plus { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .details-liste, .btn-voir-plus { transition: none; }
+}
+/* « overflow: hidden » empêcherait la colonne de gauche de rester visible */
+.container { overflow: visible; }

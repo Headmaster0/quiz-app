@@ -1321,7 +1321,23 @@ function showResults() {
   // Détail des réponses
   const detailsContainer = document.getElementById('details-container');
   if (detailsContainer) {
-    detailsContainer.innerHTML = `<h3 class='card-title'>Détail des ${total} réponses :</h3>`;
+    const nbOk = userAnswers.filter(a => a.isCorrect).length;
+    const nbPasse = userAnswers.filter(a => a.isSkipped).length;
+    const nbKo = userAnswers.length - nbOk - nbPasse;
+    detailsContainer.innerHTML = `
+      <div class="details-entete">
+        <h3 class="card-title">Détail des ${total} réponses</h3>
+        <div class="details-resume">
+          <span class="puce-resume ok">✅ ${nbOk} juste${nbOk > 1 ? 's' : ''}</span>
+          <span class="puce-resume ko">❌ ${nbKo} faute${nbKo > 1 ? 's' : ''}</span>
+          ${nbPasse ? `<span class="puce-resume passe">⚪ ${nbPasse} passée${nbPasse > 1 ? 's' : ''}</span>` : ''}
+        </div>
+      </div>
+      <div class="details-liste" id="details-liste" tabindex="0" aria-label="Liste des réponses (faites défiler)"></div>
+      <div class="details-pied">
+        <button type="button" class="btn-voir-plus hidden" id="details-voir-plus" aria-expanded="false" aria-controls="details-liste"></button>
+      </div>`;
+    const liste = document.getElementById('details-liste');
     userAnswers.forEach((ans, i) => {
       const item = document.createElement('div');
       if (ans.isSkipped) {
@@ -1353,12 +1369,49 @@ function showResults() {
         ecouter.onclick = () => parler(phraseCorrigee(ans.question, ans.correctAns));
         item.appendChild(ecouter);
       }
-      detailsContainer.appendChild(item);
+      liste.appendChild(item);
     });
+    preparerVoirPlus(liste, total);
   }
 
   // Sauvegarde globale vers BDD
   sauvegarderResultatBDD(studentName, score, total, chosenTarget, userAnswers);
+}
+
+// Détail des réponses : liste défilable + bouton « Afficher toutes les réponses »
+function preparerVoirPlus(liste, total) {
+  const bouton = document.getElementById('details-voir-plus');
+  if (!liste || !bouton) return;
+  const majTexte = () => {
+    const ouvert = liste.classList.contains('ouverte');
+    bouton.innerHTML = ouvert
+      ? 'Réduire la liste <span aria-hidden="true">▴</span>'
+      : `Afficher toutes les réponses (${total}) <span aria-hidden="true">▾</span>`;
+    bouton.setAttribute('aria-expanded', String(ouvert));
+  };
+  // Ombre en bas tant qu'il reste des réponses à faire défiler
+  const majFondu = () => {
+    const reste = liste.scrollHeight - liste.clientHeight - liste.scrollTop;
+    liste.classList.toggle('a-suite', !liste.classList.contains('ouverte') && reste > 4);
+  };
+  liste.classList.remove('ouverte');
+  liste.scrollTop = 0;
+  majTexte();
+  liste.onscroll = majFondu;
+  bouton.onclick = () => {
+    const ouvert = liste.classList.toggle('ouverte');
+    majTexte();
+    majFondu();
+    if (!ouvert) {
+      liste.scrollTop = 0;
+      document.getElementById('details-container')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+  // Le bouton n'apparaît que si la liste dépasse la hauteur affichée
+  requestAnimationFrame(() => {
+    bouton.classList.toggle('hidden', liste.scrollHeight <= liste.clientHeight + 4);
+    majFondu();
+  });
 }
 
 // Bouton « Accueil » : demande confirmation si un test est en cours

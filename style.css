@@ -1164,3 +1164,19 @@ input[aria-invalid="true"] { border-color: var(--ko-border); }
 :root:not([data-theme="light"]) .detail-dialog { background: var(--verre-solide); }
 :root:not([data-theme="light"]) .detail-dialog::backdrop { background: rgba(14, 6, 36, 0.65); }
 :root:not([data-theme="light"]) .results-table thead th { background: #241a52; }
+
+/* =========================================================
+   10. Pas de cadre rectangulaire visible
+   La grande zone centrale n'a plus de bord net : sa teinte
+   s'estompe en fondu vers les côtés ; seuls les blocs
+   intérieurs (cartes, champs) gardent leurs coins arrondis.
+   ========================================================= */
+.container {
+  background: radial-gradient(farthest-side at 50% 50%, var(--surface-glass) 62%, transparent 100%);
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.container::before { display: none; }
+.topbar { border-bottom-color: transparent; }

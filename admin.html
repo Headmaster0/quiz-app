@@ -164,7 +164,17 @@
         </div>
         <dl id="fiche-content" class="fiche-grid"></dl>
         <div class="fiche-actions">
+            <button type="button" class="btn-danger" id="fiche-suppr-btn">🗑️ Supprimer la fiche</button>
             <button type="button" class="btn" id="fiche-tests-btn">📊 Voir tous ses tests</button>
+        </div>
+        <div id="fiche-suppr-confirm" class="suppr-confirm hidden">
+            <p><strong>Supprimer définitivement cette fiche ?</strong><br>
+            La fiche et <strong>tous ses résultats de tests</strong> seront effacés. Cette action est irréversible.</p>
+            <p class="form-error" id="fiche-suppr-erreur" role="alert"></p>
+            <div class="suppr-actions">
+                <button type="button" class="btn-secondary" id="fiche-suppr-annuler">Annuler</button>
+                <button type="button" class="btn-danger" id="fiche-suppr-ok">Oui, supprimer définitivement</button>
+            </div>
         </div>
     </dialog>
 

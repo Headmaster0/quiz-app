@@ -1082,5 +1082,49 @@ def admin_apprenants():
             conn.close()
 
 
+@app.route("/api/admin/apprenants/<code>", methods=["DELETE"])
+def admin_supprimer_apprenant(code):
+    """Efface definitivement une fiche apprenant et tous ses resultats
+    (ex : un apprenant qui demande la suppression de ses donnees)."""
+    if not ADMIN_CODE:
+        return jsonify({"error": "Interface admin non configurée (ADMIN_CODE manquant)"}), 503
+    if not admin_autorise():
+        return jsonify({"error": "Code d'accès incorrect"}), 401
+    code = normaliser_code(code)
+    if code is None:
+        return jsonify({"error": "Fiche introuvable"}), 404
+
+    conn = None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM resultats_apprenants WHERE code_apprenant = %s", (code,))
+        nb_resultats = cursor.rowcount
+        cursor.execute("DELETE FROM apprenants WHERE code_apprenant = %s", (code,))
+        if cursor.rowcount == 0:
+            conn.rollback()
+            cursor.close()
+            return jsonify({"error": "Fiche introuvable (déjà supprimée ?)"}), 404
+        conn.commit()
+        cursor.close()
+        app.logger.info("Fiche apprenant supprimee depuis l'espace formateur")
+        return jsonify({"ok": True, "resultats_supprimes": max(nb_resultats, 0)}), 200
+    except Exception as e:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        if getattr(e, "errno", None) == 1142:  # droit DELETE refuse par MySQL
+            return jsonify({"error": "La base de données refuse la suppression : l'utilisateur MySQL "
+                                     "n'a pas le droit DELETE sur les tables apprenants et "
+                                     "resultats_apprenants (à ajouter dans Alwaysdata)"}), 403
+        app.logger.error("Erreur SQL (admin_supprimer_apprenant) : %s", type(e).__name__)
+        return jsonify({"error": "Erreur serveur : la fiche n'a pas pu être supprimée"}), 500
+    finally:
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+
 if __name__ == "__main__":
     app.run(debug=os.environ.get("FLASK_DEBUG") == "1")

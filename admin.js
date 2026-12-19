@@ -27,8 +27,9 @@ function setCode(code) {
   } catch (e) {}
 }
 
-async function appelAdmin(chemin) {
+async function appelAdmin(chemin, methode = 'GET') {
   const response = await fetch(`${API_URL}${chemin}`, {
+    method: methode,
     headers: { Authorization: `Bearer ${getCode()}` }
   });
   const data = await response.json().catch(() => ({}));
@@ -249,8 +250,39 @@ function ouvrirFiche(f) {
   if (f.moyenne !== undefined) lignes.push(['Score moyen', f.moyenne === null ? '–' : `${esc(f.moyenne)} %`]);
   if (f.dernier_test) lignes.push(['Dernier test', formatDate(f.dernier_test)]);
   $('fiche-content').innerHTML = lignes.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  fermerConfirmSuppression();
+  $('fiche-suppr-btn').classList.toggle('hidden', !f.code);
   const dlg = $('fiche-dialog');
   if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+}
+
+// --- Suppression d'une fiche (avec confirmation) ---
+function fermerConfirmSuppression() {
+  $('fiche-suppr-confirm').classList.add('hidden');
+  $('fiche-suppr-erreur').textContent = '';
+  $('fiche-suppr-ok').disabled = false;
+  $('fiche-suppr-ok').textContent = 'Oui, supprimer définitivement';
+}
+
+async function supprimerFiche() {
+  if (!ficheOuverte || !ficheOuverte.code) return;
+  const bouton = $('fiche-suppr-ok');
+  bouton.disabled = true;
+  bouton.textContent = 'Suppression…';
+  $('fiche-suppr-erreur').textContent = '';
+  try {
+    await appelAdmin(`/api/admin/apprenants/${encodeURIComponent(ficheOuverte.code)}`, 'DELETE');
+    $('fiche-dialog').close();
+    ficheOuverte = null;
+    (vueCourante === 'resultats' ? chargerResultats : chargerApprenants)();
+  } catch (err) {
+    if (err.status === 401) { $('fiche-dialog').close(); seDeconnecter(); $('login-error').textContent = "Session expirée : entrez à nouveau le code."; return; }
+    $('fiche-suppr-erreur').textContent = err.status === 500
+      ? 'Le serveur n’a pas pu supprimer la fiche. Réessayez dans un instant.'
+      : messageErreur(err);
+    bouton.disabled = false;
+    bouton.textContent = 'Oui, supprimer définitivement';
+  }
 }
 
 function voirTestsDe(code) {
@@ -384,6 +416,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.target === $('fiche-dialog')) $('fiche-dialog').close();
   });
   $('fiche-tests-btn').addEventListener('click', () => { if (ficheOuverte) voirTestsDe(ficheOuverte.code); });
+  $('fiche-suppr-btn').addEventListener('click', () => {
+    $('fiche-suppr-confirm').classList.remove('hidden');
+    $('fiche-suppr-annuler').focus();
+  });
+  $('fiche-suppr-annuler').addEventListener('click', fermerConfirmSuppression);
+  $('fiche-suppr-ok').addEventListener('click', supprimerFiche);
   $('filter-module').addEventListener('change', chargerResultats);
   $('filter-period').addEventListener('change', chargerResultats);
 

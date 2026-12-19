@@ -271,10 +271,18 @@ async function supprimerFiche() {
   bouton.textContent = 'Suppression…';
   $('fiche-suppr-erreur').textContent = '';
   try {
-    await appelAdmin(`/api/admin/apprenants/${encodeURIComponent(ficheOuverte.code)}`, 'DELETE');
+    const code = ficheOuverte.code;
+    await appelAdmin(`/api/admin/apprenants/${encodeURIComponent(code)}`, 'DELETE');
     $('fiche-dialog').close();
     ficheOuverte = null;
-    (vueCourante === 'resultats' ? chargerResultats : chargerApprenants)();
+    // Mise à jour sur place des deux listes, sans tout recharger depuis le serveur
+    apprenantsCourants = apprenantsCourants.filter(a => a.code !== code);
+    resultatsCourants = resultatsCourants.filter(r => r.code !== code);
+    afficherApprenants(apprenantsCourants);
+    $('stat-inscrits').textContent = apprenantsCourants.length;
+    if (!apprenantsCourants.length) $('learners-message').textContent = 'Aucun apprenant trouvé.';
+    afficherStats(resultatsCourants);
+    afficherTableau(resultatsCourants);
   } catch (err) {
     if (err.status === 401) { $('fiche-dialog').close(); seDeconnecter(); $('login-error').textContent = "Session expirée : entrez à nouveau le code."; return; }
     $('fiche-suppr-erreur').textContent = err.status === 500

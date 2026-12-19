@@ -368,6 +368,91 @@ function lireNaissance() {
   return `${annee}-${String(mois).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
 }
 
+// --- Donut des résultats : se remplit en vert (bonnes réponses), puis en rouge ---
+let animationDonut = null;
+function dessinerDonut(vert, rouge) {
+  const arcOk = document.getElementById('donut-arc-ok');
+  const arcKo = document.getElementById('donut-arc-ko');
+  // Petit espace entre le vert et le rouge quand les deux sont présents
+  const espace = vert > 0.5 && rouge > 0.5 ? 1.2 : 0;
+  const poser = (arc, debut, longueur) => {
+    if (!arc) return;
+    const l = Math.max(longueur - espace, 0);
+    arc.style.strokeDasharray = `${l} ${100 - l}`;
+    arc.style.strokeDashoffset = `${-(debut + (l > 0 ? espace / 2 : 0))}`;
+    arc.style.opacity = l > 0 ? '1' : '0';
+  };
+  poser(arcOk, 0, vert);
+  poser(arcKo, vert, rouge);
+}
+
+function animerDonut(pourcentage) {
+  const donut = document.getElementById('donut-chart');
+  const centre = document.getElementById('donut-center');
+  const okEl = document.getElementById('correct-percent');
+  const koEl = document.getElementById('incorrect-percent');
+  const ecrire = (vert, rouge) => {
+    if (centre) centre.textContent = `${Math.round(vert)}%`;
+    if (okEl) okEl.textContent = `${Math.round(vert)}%`;
+    if (koEl) koEl.textContent = `${Math.round(rouge)}%`;
+  };
+  if (animationDonut) { animationDonut.annuler(); animationDonut = null; }
+  donut.classList.remove('donut-fini', 'donut-valide', 'donut-a-revoir');
+  const finir = () => {
+    dessinerDonut(pourcentage, 100 - pourcentage);
+    ecrire(pourcentage, 100 - pourcentage);
+    donut.classList.add('donut-fini', pourcentage >= 70 ? 'donut-valide' : 'donut-a-revoir');
+  };
+  dessinerDonut(0, 0);
+  ecrire(0, 0);
+
+  const sansAnimation = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (sansAnimation) { finir(); return; }
+
+  let image = 0, observateur = null, attente = 0, annule = false;
+  const lancer = () => {
+    if (annule) return;
+    // Durée : le vert puis le rouge, environ 1,8 s au total
+    const dureeVert = 300 + 1200 * (pourcentage / 100);
+    const dureeRouge = 300 + 600 * ((100 - pourcentage) / 100);
+    const adoucir = (t) => 1 - Math.pow(1 - t, 3);
+    const debut = performance.now();
+    const etape = (maintenant) => {
+      if (annule) return;
+      const t = maintenant - debut;
+      let vert = pourcentage, rouge = 0;
+      if (t < dureeVert) {
+        vert = pourcentage * adoucir(t / dureeVert);
+      } else {
+        rouge = (100 - pourcentage) * adoucir(Math.min((t - dureeVert) / dureeRouge, 1));
+      }
+      dessinerDonut(vert, rouge);
+      ecrire(vert, rouge);
+      if (t < dureeVert + dureeRouge) image = requestAnimationFrame(etape);
+      else finir();
+    };
+    image = requestAnimationFrame(etape);
+  };
+  // L'animation démarre quand le donut est visible à l'écran
+  const demarrer = () => { attente = setTimeout(lancer, 350); };
+  if ('IntersectionObserver' in window) {
+    observateur = new IntersectionObserver((entrees) => {
+      if (entrees.some(e => e.isIntersecting)) { observateur.disconnect(); demarrer(); }
+    }, { threshold: 0.6 });
+    observateur.observe(donut);
+  } else {
+    demarrer();
+  }
+  animationDonut = {
+    annuler() {
+      annule = true;
+      cancelAnimationFrame(image);
+      clearTimeout(attente);
+      if (observateur) observateur.disconnect();
+    }
+  };
+}
+
 async function creerEspace(e) {
   e.preventDefault();
   const val = (id) => (document.getElementById(id)?.value || '').trim();
@@ -1208,11 +1293,13 @@ function showResults() {
   const correctPercentEl = document.getElementById('correct-percent');
   const incorrectPercentEl = document.getElementById('incorrect-percent');
 
-  if (correctPercentEl) correctPercentEl.textContent = `${correctPercent}%`;
-  if (incorrectPercentEl) incorrectPercentEl.textContent = `${incorrectPercent}%`;
-  if (donutCenter) donutCenter.textContent = `${correctPercent}%`;
   if (donutChart) {
-    donutChart.style.background = `conic-gradient(#4caf50 0% ${correctPercent}%, #f44336 ${correctPercent}% 100%)`;
+    donutChart.setAttribute('aria-label', `Réponses correctes : ${correctPercent} %, incorrectes ou omises : ${incorrectPercent} %`);
+    animerDonut(correctPercent);
+  } else {
+    if (correctPercentEl) correctPercentEl.textContent = `${correctPercent}%`;
+    if (incorrectPercentEl) incorrectPercentEl.textContent = `${incorrectPercent}%`;
+    if (donutCenter) donutCenter.textContent = `${correctPercent}%`;
   }
 
   // Recommandations

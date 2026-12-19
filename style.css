@@ -1306,3 +1306,71 @@ input:autofill, select:autofill { background-color: var(--autofill-bg); color: v
 @media (max-width: 600px) {
   .fiche-actions .btn-danger, .suppr-actions > * { width: 100%; }
 }
+
+/* =========================================================
+   12. Donut des résultats animé (anneau SVG)
+   ========================================================= */
+.donut-wrapper { margin: 18px 0 10px; }
+.donut-chart {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+.donut-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg); /* départ en haut, sens des aiguilles d'une montre */
+  overflow: visible;
+}
+.donut-piste {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 13;
+}
+[data-theme="light"] .donut-piste { stroke: rgba(15, 23, 42, 0.08); }
+.donut-arc {
+  fill: none;
+  stroke-width: 13;
+  stroke-dasharray: 0 100;
+  opacity: 0;
+}
+.donut-arc-ok { stroke: url(#donut-degrade-vert); filter: drop-shadow(0 0 5px rgba(34, 197, 94, 0.55)); }
+.donut-arc-ko { stroke: url(#donut-degrade-rouge); filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.45)); }
+.donut-center {
+  position: relative;
+  width: auto;
+  height: auto;
+  background: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.donut-valeur {
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.4s ease, transform 0.4s ease;
+}
+.donut-libelle { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+.donut-fini .donut-valeur { animation: donut-pop 0.45s ease; }
+.donut-fini.donut-valide .donut-valeur { color: #4ade80; }
+.donut-fini.donut-a-revoir .donut-valeur { color: #fb923c; }
+[data-theme="light"] .donut-fini.donut-valide .donut-valeur { color: #16a34a; }
+[data-theme="light"] .donut-fini.donut-a-revoir .donut-valeur { color: #c2410c; }
+@keyframes donut-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.legend strong { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .donut-fini .donut-valeur { animation: none; }
+}

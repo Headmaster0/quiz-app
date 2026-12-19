@@ -1180,3 +1180,34 @@ input[aria-invalid="true"] { border-color: var(--ko-border); }
 }
 .container::before { display: none; }
 .topbar { border-bottom-color: transparent; }
+
+/* =========================================================
+   11. Bloc « Bienvenue » en pleine largeur (ordinateur)
+   Sur grand écran, le bloc prend toute la largeur et les
+   champs se placent sur deux colonnes. Sur téléphone,
+   rien ne change (une seule colonne).
+   ========================================================= */
+@media (min-width: 900px) {
+  .start-card {
+    max-width: 1080px;
+    padding: 28px clamp(28px, 4vw, 48px);
+  }
+  .start-card .mode-switch { max-width: 560px; margin-left: auto; margin-right: auto; }
+  #new-learner-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 32px;
+    align-items: start;
+  }
+  #new-learner-form > .form-intro,
+  #new-learner-form > .form-error,
+  #new-learner-form > .btn,
+  #new-learner-form > .privacy-note { grid-column: 1 / -1; }
+  #new-learner-form > .btn,
+  #code-form > .btn { width: 100%; max-width: 420px; justify-self: center; align-self: center; }
+  #code-form { max-width: 560px; margin-left: auto; margin-right: auto; }
+}
+/* Toutes les cases du formulaire à la même hauteur */
+.learner-form input[type="text"], .learner-form input[type="date"],
+.learner-form input[type="tel"], .learner-form input[type="email"],
+.learner-form select { box-sizing: border-box; height: 50px; min-height: 50px; }

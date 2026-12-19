@@ -1463,3 +1463,28 @@ input:autofill, select:autofill { background-color: var(--autofill-bg); color: v
 }
 /* « overflow: hidden » empêcherait la colonne de gauche de rester visible */
 .container { overflow: visible; }
+
+/* Liste réduite : la colonne de gauche s'étire jusqu'en bas (même hauteur
+   que la colonne de droite) et le donut se centre dans l'espace disponible */
+@media (min-width: 901px) {
+  .results-grid:has(.details-liste:not(.ouverte)) .left-column {
+    align-self: stretch;
+    position: static;
+    display: flex;
+    flex-direction: column;
+  }
+  .results-grid:has(.details-liste:not(.ouverte)) .left-column > .card:last-child {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .results-grid:has(.details-liste:not(.ouverte)) .left-column .donut-wrapper {
+    flex: 1;
+    align-items: center;
+  }
+}
+@media (min-width: 901px) {
+  .results-grid:has(.details-liste:not(.ouverte)) .left-column > .card:last-child .card-title { align-self: center; }
+  .results-grid:has(.details-liste:not(.ouverte)) .left-column .donut-chart { width: 220px; height: 220px; }
+  .results-grid:has(.details-liste:not(.ouverte)) .left-column .donut-valeur { font-size: 2.5rem; }
+}

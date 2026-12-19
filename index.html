@@ -102,7 +102,14 @@
                         <input type="text" id="student-code" class="code-input" placeholder="Ex : AB2C-D3EF" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
                     <p class="form-error" id="code-error" role="alert"></p>
                     <button type="submit" class="btn" id="code-btn">Retrouver mon espace</button>
-                    <button type="button" class="link-oubli" id="oubli-btn" aria-expanded="false" aria-controls="oubli-box">🤔 J'ai oublié mon code</button>
+                    <button type="button" class="link-oubli pill-btn" id="oubli-btn" aria-expanded="false" aria-controls="oubli-box">
+                        <span class="pill-btn-icon" aria-hidden="true">🤔</span>
+                        <span class="pill-btn-text">
+                            <strong>J'ai oublié mon code</strong>
+                            <small>Retrouver l'accès à mon espace</small>
+                        </span>
+                        <span class="pill-btn-arrow" aria-hidden="true">→</span>
+                    </button>
 
                     <div id="oubli-box" class="lost-box hidden">
                         <p class="verif-titre">Entrez l'adresse e-mail donnée lors de votre inscription : votre code vous sera envoyé par e-mail.</p>

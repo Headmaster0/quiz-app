@@ -921,11 +921,16 @@ a.icon-btn, a.topbar-brand { text-decoration: none; }
   --reflet: rgba(255, 255, 255, 0.55);
 }
 
+/* Couleur de secours sous le dégradé : si le navigateur dépasse les bords en défilant vite
+   (rebond, barre d'adresse du téléphone qui se replie), on voit cette teinte et non du noir */
+html { background-color: #2a1747; }
+html[data-theme="light"] { background-color: #f1e4f2; }
+
 body { background: transparent; }
 body::before {
   content: "";
   position: fixed;
-  inset: 0;
+  inset: -20vh 0;  /* dépasse de l'écran en haut et en bas : aucun bord visible en défilant */
   z-index: -1;
   pointer-events: none;
   background:

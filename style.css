@@ -291,10 +291,13 @@ html.espace-connu #start-container { display: none; }
   font: inherit;
   color: inherit;
 }
-.level-card:hover {
-  border-color: var(--accent-text);
-  transform: translateY(-3px);
-  box-shadow: 0 6px 15px rgba(2, 132, 199, 0.2);
+/* Survol à la souris uniquement (sur téléphone, voir « Appui long » plus bas) */
+@media (hover: hover) {
+  .level-card:hover {
+    border-color: var(--accent-text);
+    transform: translateY(-3px);
+    box-shadow: 0 6px 15px rgba(2, 132, 199, 0.2);
+  }
 }
 .level-card h3 {
   font-size: 1.08rem;
@@ -326,13 +329,15 @@ html.espace-connu #start-container { display: none; }
 .level-all { border-color: #16a34a; }
 .level-all .level-badge { background-color: #15803d; }
 
-.level-card:has(.badge-blue):hover       { border-color: #2563eb; }
-.level-card:has(.badge-teal):hover       { border-color: #0d9488; }
-.level-card:has(.badge-orange):hover     { border-color: #d97706; }
-.level-card:has(.badge-red):hover        { border-color: #dc2626; }
-.level-card:has(.badge-purple):hover     { border-color: #9333ea; }
-.level-card:has(.badge-darkpurple):hover { border-color: #6d28d9; }
-.level-card.level-all:hover              { border-color: #16a34a; }
+@media (hover: hover) {
+  .level-card:has(.badge-blue):hover       { border-color: #2563eb; }
+  .level-card:has(.badge-teal):hover       { border-color: #0d9488; }
+  .level-card:has(.badge-orange):hover     { border-color: #d97706; }
+  .level-card:has(.badge-red):hover        { border-color: #dc2626; }
+  .level-card:has(.badge-purple):hover     { border-color: #9333ea; }
+  .level-card:has(.badge-darkpurple):hover { border-color: #6d28d9; }
+  .level-card.level-all:hover              { border-color: #16a34a; }
+}
 
 /* --- 9. Cartes, formulaires, boutons --- */
 .card {
@@ -1630,4 +1635,25 @@ html.app-prete #ecran-chargement {
   .chargement-points span { animation: none; opacity: 1; }
   #ecran-chargement { transition: opacity 0.2s ease, visibility 0.2s ease; }
   html.app-prete #ecran-chargement { transform: none; }
+}
+
+/* =========================================================
+   Appui long sur un module (écrans tactiles uniquement) :
+   la carte grossit légèrement au lieu de s'allumer en bleu.
+   ========================================================= */
+@media (hover: none) {
+  .level-card {
+    -webkit-tap-highlight-color: transparent;  /* plus de reflet bleu du navigateur */
+    -webkit-touch-callout: none;               /* pas de menu « copier » à l'appui long */
+    -webkit-user-select: none;
+            user-select: none;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .level-card:active {
+    transform: scale(1.04);
+    box-shadow: 0 12px 30px rgba(10, 4, 36, 0.35);
+  }
+}
+@media (hover: none) and (prefers-reduced-motion: reduce) {
+  .level-card:active { transform: none; }
 }

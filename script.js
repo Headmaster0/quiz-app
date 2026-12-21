@@ -952,6 +952,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Ancienne version du site (sans code) : on redemande les informations
     try { localStorage.removeItem('quiz_user'); } catch (e) {}
   }
+  // iPhone : sans écouteur tactile, Safari n'applique pas l'effet :active (carte qui grossit à l'appui)
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
   // L'écran à afficher est maintenant choisi : on lève le masquage posé dans <head> (index.html)
   document.documentElement.classList.remove('espace-connu');
   // Puis on fait disparaître l'écran de chargement (affiché au moins 0,6 s pour rester fluide)

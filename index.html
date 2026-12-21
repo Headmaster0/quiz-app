@@ -4,7 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Test de positionnement &amp; Intégration Civique - SIDJI Formation</title>
-    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <meta name="theme-color" content="#1d4ed8">
     <link rel="stylesheet" href="style.css">
     <script>
@@ -24,7 +27,11 @@
     <!-- Barre du haut : toujours visible -->
     <header class="topbar">
         <button type="button" class="topbar-brand" onclick="allerAccueil()" title="Retour à l'accueil">
-            <img src="logo.png" alt="" width="40" height="40">
+            <picture class="topbar-logo">
+                <!-- Téléphone : logo complet d'origine ; ordinateur : rond centré (le nom est écrit à côté) -->
+                <source media="(max-width: 600px)" srcset="logo.png">
+                <img src="logo-icone.png" alt="" width="44" height="44">
+            </picture>
             <span>SIDJI Formation</span>
         </button>
         <nav class="topbar-actions" aria-label="Navigation">

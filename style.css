@@ -112,12 +112,16 @@ img { max-width: 100%; }
   padding: 4px;
   border-radius: 8px;
 }
+.topbar-logo { display: flex; }
 .topbar-brand img {
-  height: 40px;
-  width: 40px;
-  object-fit: contain;
+  height: 44px;
+  width: 44px;
+  flex-shrink: 0;
+  object-fit: cover;
   border-radius: 50%;
   background: #fff;
+  /* liseré blanc + ombre : le logo ressort sur les thèmes clair et sombre */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 .topbar-actions {
@@ -807,7 +811,11 @@ a.icon-btn, a.topbar-brand { text-decoration: none; }
 @media (max-width: 600px) {
   .topbar { padding: 8px 10px; }
   .topbar-brand span { display: none; }       /* le logo suffit */
-  .topbar-brand img { height: 36px; width: 36px; }
+  .topbar-brand img {                          /* logo complet d'origine sur téléphone */
+    height: 36px; width: 36px;
+    object-fit: contain;
+    box-shadow: none;
+  }
   .icon-btn { padding: 8px 12px; }
   .icon-btn .label { display: none; }          /* icône seule pour le thème */
 

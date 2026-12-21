@@ -19,6 +19,15 @@
                 t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
             }
             document.documentElement.setAttribute('data-theme', t);
+            // Apprenant déjà connu sur cet appareil : on masque tout de suite l'écran d'inscription
+            // (sinon il apparaît une fraction de seconde avant le choix du module). script.js retire
+            // ensuite cette classe une fois l'écran choisi.
+            try {
+                var c = localStorage.getItem('quiz_code');
+                if (localStorage.getItem('quiz_user') && c && /^\s*[A-Za-z0-9]{4}-[A-Za-z0-9]{4}\s*$/.test(c)) {
+                    document.documentElement.classList.add('espace-connu');
+                }
+            } catch (e) {}
         })();
     </script>
 </head>

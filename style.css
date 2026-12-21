@@ -82,6 +82,8 @@ body {
 img { max-width: 100%; }
 
 .hidden { display: none !important; }
+/* Apprenant déjà connu : l'écran d'inscription reste caché pendant le chargement (voir index.html) */
+html.espace-connu #start-container { display: none; }
 
 /* --- 4. Barre du haut (toujours visible) --- */
 .topbar {

@@ -952,6 +952,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Ancienne version du site (sans code) : on redemande les informations
     try { localStorage.removeItem('quiz_user'); } catch (e) {}
   }
+  // L'écran à afficher est maintenant choisi : on lève le masquage posé dans <head> (index.html)
+  document.documentElement.classList.remove('espace-connu');
 
   document.getElementById('mode-new')?.addEventListener('click', () => afficherMode('new'));
   document.getElementById('mode-code')?.addEventListener('click', () => afficherMode('code'));

@@ -954,6 +954,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   // L'écran à afficher est maintenant choisi : on lève le masquage posé dans <head> (index.html)
   document.documentElement.classList.remove('espace-connu');
+  // Puis on fait disparaître l'écran de chargement (affiché au moins 0,6 s pour rester fluide)
+  const dejaEcoule = Date.now() - (window.__debutChargement || Date.now());
+  setTimeout(() => document.documentElement.classList.add('app-prete'), Math.max(0, 600 - dejaEcoule));
 
   document.getElementById('mode-new')?.addEventListener('click', () => afficherMode('new'));
   document.getElementById('mode-code')?.addEventListener('click', () => afficherMode('code'));

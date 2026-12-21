@@ -28,10 +28,25 @@
                     document.documentElement.classList.add('espace-connu');
                 }
             } catch (e) {}
+            // Écran de chargement : heure de début, et filet de sécurité s'il y avait un problème
+            window.__debutChargement = Date.now();
+            setTimeout(function () { document.documentElement.classList.add('app-prete'); }, 8000);
         })();
     </script>
 </head>
 <body>
+
+    <!-- Écran de chargement (masqué par script.js dès que la bonne page est prête) -->
+    <div id="ecran-chargement" role="status" aria-live="polite">
+        <div class="chargement-logo">
+            <span class="chargement-anneau" aria-hidden="true"></span>
+            <span class="chargement-halo" aria-hidden="true"></span>
+            <img src="logo-icone.png" alt="SIDJI Formation" width="96" height="96">
+        </div>
+        <p class="chargement-texte">Chargement<span class="chargement-points" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>
+        <div class="chargement-barre" aria-hidden="true"><span></span></div>
+    </div>
+    <noscript><style>#ecran-chargement { display: none; }</style></noscript>
 
     <!-- Barre du haut : toujours visible -->
     <header class="topbar">

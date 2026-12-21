@@ -1512,3 +1512,122 @@ input:autofill, select:autofill { background-color: var(--autofill-bg); color: v
 /* --- Lien vers le site officiel de SIDJI Formation (barre du haut) --- */
 .lien-site .lien-externe { font-size: 0.85em; opacity: 0.75; margin-left: 2px; }
 .lien-site:hover .lien-externe { opacity: 1; }
+
+
+/* =========================================================
+   Écran de chargement : logo SIDJI, anneau rouge → bleu qui tourne,
+   halo qui respire, « Chargement… » et barre de progression animée.
+   ========================================================= */
+#ecran-chargement {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  background:
+    radial-gradient(ellipse 38% 30% at 50% 50%, var(--reflet), transparent 70%),
+    linear-gradient(32deg, transparent 0 34%, var(--bande-rouge) 42% 58%, transparent 66% 100%),
+    linear-gradient(-32deg, transparent 0 34%, var(--bande-bleue) 42% 58%, transparent 66% 100%),
+    var(--fond-base);
+  transition: opacity 0.5s ease, visibility 0.5s ease, transform 0.5s ease;
+}
+html.app-prete #ecran-chargement {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.04);
+  pointer-events: none;
+}
+.chargement-logo {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: grid;
+  place-items: center;
+}
+.chargement-logo img {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
+  animation: chargement-respire 2s ease-in-out infinite;
+}
+/* Anneau en dégradé rouge → violet → bleu qui tourne autour du logo */
+.chargement-anneau {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 18%, #e3262f 40%, #7a3fd0 65%, #1f4fd1 92%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  animation: chargement-tourne 1.1s linear infinite;
+}
+/* Halo lumineux qui « respire » derrière le logo */
+.chargement-halo {
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55), transparent 70%);
+  animation: chargement-halo 2s ease-in-out infinite;
+}
+.chargement-texte {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-strong);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+[data-theme="light"] .chargement-texte { text-shadow: none; }
+.chargement-points span {
+  opacity: 0;
+  animation: chargement-point 1.4s infinite;
+}
+.chargement-points span:nth-child(2) { animation-delay: 0.2s; }
+.chargement-points span:nth-child(3) { animation-delay: 0.4s; }
+/* Petite barre qui glisse de gauche à droite */
+.chargement-barre {
+  position: relative;
+  width: 160px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.22);
+}
+[data-theme="light"] .chargement-barre { background: rgba(15, 23, 42, 0.10); }
+.chargement-barre span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e3262f, #7a3fd0, #1f4fd1);
+  animation: chargement-glisse 1.3s ease-in-out infinite;
+}
+/* Sur grand écran, le logo est un peu plus grand */
+@media (min-width: 900px) {
+  .chargement-logo { width: 168px; height: 168px; }
+  .chargement-logo img { width: 124px; height: 124px; }
+  .chargement-texte { font-size: 1.2rem; }
+  .chargement-barre { width: 200px; }
+}
+@keyframes chargement-tourne { to { transform: rotate(360deg); } }
+@keyframes chargement-respire { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes chargement-halo { 0%, 100% { opacity: 0.35; transform: scale(0.92); } 50% { opacity: 0.9; transform: scale(1.12); } }
+@keyframes chargement-point { 0%, 15% { opacity: 0; } 35%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes chargement-glisse { 0% { left: -40%; } 100% { left: 100%; } }
+
+/* Appareil réglé pour limiter les animations : version calme */
+@media (prefers-reduced-motion: reduce) {
+  .chargement-anneau { animation-duration: 3s; }
+  .chargement-logo img, .chargement-halo, .chargement-barre span { animation: none; }
+  .chargement-barre span { left: 30%; }
+  .chargement-points span { animation: none; opacity: 1; }
+  #ecran-chargement { transition: opacity 0.2s ease, visibility 0.2s ease; }
+  html.app-prete #ecran-chargement { transform: none; }
+}

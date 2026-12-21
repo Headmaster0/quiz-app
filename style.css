@@ -1638,22 +1638,32 @@ html.app-prete #ecran-chargement {
 }
 
 /* =========================================================
-   Appui long sur un module (écrans tactiles uniquement) :
-   la carte grossit légèrement au lieu de s'allumer en bleu.
+   Appui sur téléphone (écrans tactiles uniquement) : tout ce qui se touche
+   (modules, boutons, liens, réponses, logo) grossit légèrement tant que le
+   doigt reste appuyé, au lieu de s'allumer en bleu.
    ========================================================= */
 @media (hover: none) {
-  .level-card {
+  :is(button, a, [role="button"], .level-card, .option-btn, .logo-clickable) {
     -webkit-tap-highlight-color: transparent;  /* plus de reflet bleu du navigateur */
     -webkit-touch-callout: none;               /* pas de menu « copier » à l'appui long */
+  }
+  .level-card, .option-btn {
     -webkit-user-select: none;
             user-select: none;
-    transition: transform 0.18s ease, box-shadow 0.18s ease;
   }
-  .level-card:active {
+  :is(button, a, [role="button"], .level-card, .option-btn, .logo-clickable):not(:disabled) {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.2s ease,
+                border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+  }
+  /* Pas d'effet de survol « collant » après avoir touché (soulèvement réservé à la souris) */
+  .staff-link:hover, .link-oubli.pill-btn:hover, .btn-voir-plus:hover, .logo-clickable:hover { transform: none; }
+  :is(button, a, [role="button"], .level-card, .option-btn, .logo-clickable):not(:disabled):active {
     transform: scale(1.04);
-    box-shadow: 0 12px 30px rgba(10, 4, 36, 0.35);
   }
+  .level-card:active { box-shadow: 0 12px 30px rgba(10, 4, 36, 0.35); }
+  /* Les petits boutons ronds de la barre du haut grossissent un peu plus, sinon on ne le voit pas */
+  :is(.icon-btn, .topbar-brand, .speak-btn-small):not(:disabled):active { transform: scale(1.1); }
 }
 @media (hover: none) and (prefers-reduced-motion: reduce) {
-  .level-card:active { transform: none; }
+  :is(button, a, [role="button"], .level-card, .option-btn, .logo-clickable):active { transform: none !important; }
 }

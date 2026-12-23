@@ -761,17 +761,26 @@ def verif_email_valider():
         if ligne is None:
             return jsonify({"error": "Code expiré ou inconnu. Demandez un nouveau code"}), 400
         id_verif, code_hash, tentatives = ligne
-        if tentatives >= 5:
+        # L'essai est compte AVANT la comparaison, en une seule requete atomique :
+        # meme avec des requetes simultanees, un code ne peut pas recevoir plus de 5 essais.
+        cursor.execute(
+            "UPDATE verifications_email SET tentatives = tentatives + 1 "
+            "WHERE id = %s AND utilise = 0 AND tentatives < 5",
+            (id_verif,),
+        )
+        conn.commit()
+        if cursor.rowcount != 1:
             return jsonify({"error": "Trop d'essais. Demandez un nouveau code"}), 429
         if not hmac.compare_digest(code_hash, hash_code(email, code)):
-            cursor.execute("UPDATE verifications_email SET tentatives = tentatives + 1 WHERE id = %s", (id_verif,))
-            conn.commit()
             restants = 4 - tentatives
             if restants <= 0:
                 return jsonify({"error": "Code incorrect. Demandez un nouveau code"}), 400
             return jsonify({"error": f"Code incorrect ({restants} essai{'s' if restants > 1 else ''} restant{'s' if restants > 1 else ''})"}), 400
-        cursor.execute("UPDATE verifications_email SET utilise = 1 WHERE id = %s", (id_verif,))
+        # Un code juste ne sert qu'une fois, meme si deux requetes arrivent en meme temps
+        cursor.execute("UPDATE verifications_email SET utilise = 1 WHERE id = %s AND utilise = 0", (id_verif,))
         conn.commit()
+        if cursor.rowcount != 1:
+            return jsonify({"error": "Code déjà utilisé. Demandez un nouveau code"}), 400
         cursor.close()
     except Exception as e:
         app.logger.error("Erreur SQL (verif_email_valider) : %s", e)

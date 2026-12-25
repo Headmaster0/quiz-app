@@ -1667,3 +1667,13 @@ html.app-prete #ecran-chargement {
 @media (hover: none) and (prefers-reduced-motion: reduce) {
   :is(button, a, [role="button"], .level-card, .option-btn, .logo-clickable):active { transform: none !important; }
 }
+
+/* Page Données personnelles */
+.privacy-note a, .footer-liens a { color: inherit; text-decoration: underline; }
+.footer-liens { margin-top: 10px; color: var(--muted); }
+.page-texte { max-width: 760px; margin-left: auto; margin-right: auto; line-height: 1.6; }
+.page-texte h2 { font-size: 1.1rem; margin: 22px 0 6px; color: var(--text-strong); }
+.page-texte h2:first-child { margin-top: 0; }
+.page-texte ul { padding-left: 1.2em; }
+.page-texte a { color: inherit; text-decoration: underline; }
+.page-texte p + p { margin-top: 10px; }

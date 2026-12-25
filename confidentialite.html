@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Données personnelles – SIDJI Formation</title>
+    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="theme-color" content="#1d4ed8">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        (function () {
+            var t = null;
+            try { t = localStorage.getItem('quiz_theme'); } catch (e) {}
+            if (t !== 'light' && t !== 'dark') {
+                t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="topbar-brand" href="index.html" title="Retour aux tests">
+            <picture class="topbar-logo">
+                <source media="(max-width: 600px)" srcset="logo.png">
+                <img src="logo-icone.png" alt="" width="44" height="44">
+            </picture>
+            <span>SIDJI Formation</span>
+        </a>
+        <nav class="topbar-actions" aria-label="Navigation">
+            <a class="icon-btn" href="index.html"><span class="icon" aria-hidden="true">🏠</span><span>Retour aux tests</span></a>
+            <button type="button" id="theme-toggle" class="icon-btn" aria-pressed="false">
+                <span class="icon" id="theme-icon" aria-hidden="true">☀️</span><span class="label" id="theme-label">Thème clair</span>
+            </button>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="header-section">
+            <h1>Vos données personnelles</h1>
+        </div>
+        <article class="card page-texte">
+            <h2>Qui est responsable de vos données ?</h2>
+            <p>SIDJI Formation, l'organisme qui vous accompagne dans votre formation.</p>
+
+            <h2>Quelles données sont enregistrées ?</h2>
+            <ul>
+                <li>Votre prénom, votre nom et votre date de naissance.</li>
+                <li>Votre téléphone et votre adresse e-mail, seulement si vous les donnez (ils sont facultatifs).</li>
+                <li>Votre code apprenant, et pour chaque test : le module choisi, la date, le score et vos réponses.</li>
+            </ul>
+
+            <h2>Pourquoi ?</h2>
+            <p>Uniquement pour suivre votre formation : vous permettre de retrouver vos résultats, et permettre à vos formateurs de vous proposer un parcours adapté et de vous contacter.
+               Vos données ne sont jamais vendues et ne servent pas à faire de la publicité.</p>
+
+            <h2>Qui peut les voir ?</h2>
+            <p>Seuls les formateurs de SIDJI Formation, avec un code d'accès réservé. Votre code apprenant permet seulement d'afficher votre prénom, votre nom et vos résultats.</p>
+            <p>Pour faire fonctionner le site, les données passent par des prestataires techniques : Vercel (site), Render (serveur) et Alwaysdata (base de données).
+               Si vous choisissez de vérifier votre adresse e-mail, Google (bouton « Se connecter avec Google ») ou Brevo (envoi du code par e-mail) sont aussi utilisés.</p>
+
+            <h2>Combien de temps ?</h2>
+            <p>Votre fiche et vos résultats sont conservés 3 ans après votre dernier test, puis effacés.</p>
+
+            <h2>Sur votre appareil</h2>
+            <p>Le site garde en mémoire sur votre appareil votre code apprenant et le thème choisi (clair ou sombre), pour vous éviter de les saisir à chaque visite. Il n'y a pas de cookies publicitaires.
+               Le bouton « Changer d'utilisateur » efface ces informations de l'appareil.</p>
+
+            <h2>Vos droits</h2>
+            <p>Vous pouvez à tout moment demander à voir vos données, les corriger ou les faire effacer. Il suffit de le demander à votre formateur ou à l'accueil de SIDJI Formation
+               (<a href="https://www.sidjiformation.fr/" target="_blank" rel="noopener noreferrer">site de SIDJI Formation</a>).</p>
+            <p>Si vous pensez que vos droits ne sont pas respectés, vous pouvez contacter la CNIL (<a href="https://www.cnil.fr/" target="_blank" rel="noopener noreferrer">www.cnil.fr</a>).</p>
+        </article>
+    </main>
+
+    <script src="common.js"></script>
+</body>
+</html>

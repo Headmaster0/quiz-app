@@ -316,6 +316,15 @@ COLONNES_AJOUTEES = [
 ]
 
 
+def table_existe(cursor, table):
+    cursor.execute(
+        "SELECT 1 FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
+        (table,),
+    )
+    return cursor.fetchone() is not None
+
+
 def colonne_existe(cursor, table, colonne):
     cursor.execute(
         "SELECT 1 FROM information_schema.COLUMNS "
@@ -347,9 +356,13 @@ def preparer_base(conn):
         _dernier_essai = time.time()
         try:
             cursor = conn.cursor(buffered=True)
-            cursor.execute(SQL_TABLE_APPRENANTS)
-            cursor.execute(SQL_TABLE_VERIFICATIONS)
-            cursor.execute(SQL_TABLE_OUBLI)
+            # On ne cree une table que si elle manque : une fois les tables creees,
+            # le serveur n'a plus besoin du droit MySQL CREATE (il peut etre retire).
+            for table, sql in (("apprenants", SQL_TABLE_APPRENANTS),
+                               ("verifications_email", SQL_TABLE_VERIFICATIONS),
+                               ("tentatives_oubli", SQL_TABLE_OUBLI)):
+                if not table_existe(cursor, table):
+                    cursor.execute(sql)
             for colonne, ordre in COLONNES_AJOUTEES:
                 if not colonne_existe(cursor, "apprenants", colonne):
                     cursor.execute(f"ALTER TABLE apprenants {ordre}")
@@ -410,7 +423,7 @@ def sauvegarder():
         return jsonify({"error": "Score invalide"}), 400
     if not reponses_valides(reponses):
         return jsonify({"error": "Réponses invalides"}), 400
-    # Code obligatoire des que la base est prete (voir plus bas) ; s'il est envoye il doit etre valide
+    # Code apprenant obligatoire (verifie plus bas) ; s'il est envoye il doit etre valide
     code = None
     if code_brut not in (None, ""):
         code = normaliser_code(code_brut)
@@ -423,32 +436,24 @@ def sauvegarder():
     try:
         conn = get_connection()
         cursor = conn.cursor(buffered=True)
-        if not _base_prete:
-            # Base pas encore preparee : on enregistre quand meme, a l'ancienne (sans code)
-            cursor.execute(
-                "INSERT INTO resultats_apprenants (nom_apprenant, score, total_questions, niveau_estime, reponses) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (nom, score, total, niveau, reponses_json),
-            )
-        else:
-            # Base prete : le code apprenant est obligatoire. Sinon n'importe qui pourrait
-            # enregistrer un resultat sous un nom choisi librement (sans fiche apprenant).
-            if code is None:
-                cursor.close()
-                return jsonify({"error": "Code apprenant manquant"}), 400
-            # Le nom enregistre est celui de la fiche apprenant (pas celui envoye par le navigateur)
-            cursor.execute("SELECT prenom, nom FROM apprenants WHERE code_apprenant = %s", (code,))
-            fiche = cursor.fetchone()
-            if fiche is None:
-                cursor.close()
-                return jsonify({"error": "Code apprenant inconnu"}), 400
-            nom = f"{fiche[0]} {fiche[1]}"[:MAX_NOM]
-            cursor.execute(
-                "INSERT INTO resultats_apprenants "
-                "(nom_apprenant, code_apprenant, score, total_questions, niveau_estime, reponses) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
-                (nom, code, score, total, niveau, reponses_json),
-            )
+        # Le code apprenant est toujours obligatoire, meme si la preparation de la base a echoue :
+        # sinon n'importe qui pourrait enregistrer un resultat sous un nom choisi librement.
+        if code is None:
+            cursor.close()
+            return jsonify({"error": "Code apprenant manquant"}), 400
+        # Le nom enregistre est celui de la fiche apprenant (pas celui envoye par le navigateur)
+        cursor.execute("SELECT prenom, nom FROM apprenants WHERE code_apprenant = %s", (code,))
+        fiche = cursor.fetchone()
+        if fiche is None:
+            cursor.close()
+            return jsonify({"error": "Code apprenant inconnu"}), 400
+        nom = f"{fiche[0]} {fiche[1]}"[:MAX_NOM]
+        cursor.execute(
+            "INSERT INTO resultats_apprenants "
+            "(nom_apprenant, code_apprenant, score, total_questions, niveau_estime, reponses) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (nom, code, score, total, niveau, reponses_json),
+        )
         conn.commit()
         cursor.close()
         return jsonify({"message": "Succès"}), 200
